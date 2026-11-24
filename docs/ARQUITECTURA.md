@@ -22,8 +22,8 @@ flowchart LR
 
 - El **front** es una aplicación de una sola página. No guarda datos propios: todo lo pide a la API.
 - La **API** valida los datos, verifica el token, revisa permisos, calcula el índice y responde en JSON.
-- La **base de datos** guarda usuarios, aulas, estudiantes, cursos, meses, registros y notas.
-- El índice, el puesto y la zona **no se guardan**: se calculan cada vez que se pide el ranking, así nunca quedan desactualizados.
+- La **base de datos** guarda usuarios, aulas, cursos, asignaciones, pruebas semanales y sus notas, hábitos del mes, decisiones de beneficios e impulsos.
+- El promedio del mes, el índice, el puesto, la zona y las propuestas de beneficios **no se guardan**: se calculan al pedirlos, así nunca quedan desactualizados. Lo que se guarda es lo que decide una persona (notas, hábitos, aprobaciones, impulsos).
 
 ## Flujo de una petición: ver el ranking
 
@@ -82,11 +82,17 @@ backend/
 │   ├── middleware/auth.js    firma y verificación del JWT, permiso por aula
 │   ├── routes/
 │   │   ├── auth.js           login y /me
-│   │   ├── aulas.js          aulas, estudiantes del aula, registros del mes, ranking, evolución
+│   │   ├── aulas.js          aulas, notas del aula, hábitos del mes, ranking, evolución
 │   │   ├── estudiantes.js    CRUD de estudiantes
-│   │   └── registros.js      CRUD de registros mensuales con sus notas
-│   └── services/indice.js    cálculo del índice (funciones puras, sin base de datos)
-└── test/indice.test.js       pruebas del cálculo
+│   │   ├── registros.js      CRUD de hábitos y convivencia del mes
+│   │   ├── pruebas.js        mis cursos y CRUD de pruebas semanales con sus notas
+│   │   ├── beneficios.js     propuestas, decisiones del tutor e impulsos (metas)
+│   │   └── estudiante.js     portal del estudiante (/mi-avance)
+│   └── services/
+│       ├── indice.js         cálculo del índice, ranking y zonas (funciones puras)
+│       ├── beneficios.js     reglas de beneficios e impulsos (funciones puras)
+│       └── datosAula.js      lee notas y hábitos de un aula y arma los rankings
+└── test/                     pruebas del índice y de los beneficios
 ```
 
 El cálculo vive en `services/indice.js` sin tocar la base de datos. Así se prueba solo con `npm test` y las rutas solo se encargan de leer datos y responder.
@@ -110,9 +116,14 @@ frontend/src/
     ├── Inicio.jsx            saludo, indicadores del mes y aulas
     ├── AulaLayout.jsx        cabecera del aula y selector de mes
     ├── Ranking.jsx           dona, evolución, tabla del ranking, Top 5 y Top mejora
-    ├── Registros.jsx         lista del mes con estado por estudiante
-    ├── RegistroForm.jsx      formulario de notas, hábitos y convivencia
-    └── Estudiantes.jsx       CRUD de estudiantes con búsqueda
+    ├── Notas.jsx             tabla de notas del aula (estudiantes por curso)
+    ├── Registros.jsx         hábitos del mes con estado por estudiante
+    ├── RegistroForm.jsx      formulario de hábitos y convivencia
+    ├── Beneficios.jsx        propuestas, aprobar o descartar, impulsos
+    ├── Estudiantes.jsx       CRUD de estudiantes con búsqueda
+    ├── MisCursos.jsx         cursos del profesor
+    ├── PruebasCurso.jsx      pruebas semanales de un curso y su formulario de notas
+    └── estudiante/           Mi avance, Mis notas, Beneficios e impulsos
 ```
 
 ## Decisiones técnicas

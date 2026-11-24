@@ -30,65 +30,62 @@ La regla que manda todo el plan: **el manual completo va al informe; al código 
 
 ## 2. Mapa de módulos del sistema completo (para el informe)
 
-| # | Módulo | Qué hace |
-|---|---|---|
-| M1 | Usuarios y acceso | Login, roles (estudiante, familia, docente, auxiliar, tutor, mentor, psicología, director) |
-| M2 | **Registro mensual e Índice Impulso (núcleo)** | Registrar notas, hábitos y convivencia; calcular índice, ranking y zona por aula |
-| M3 | Plan de apoyo (Zona Impulso) | Conversación inicial, metas, revisión cada 2 semanas, derivación |
-| M4 | Mentoría par | Asignar mentor del Top 5 a un compañero, registrar sesiones |
-| M5 | Reconocimientos | Insignias, diplomas, becas y descuentos con el promedio del año |
-| M6 | Vista del estudiante y la familia | Avance personal, metas, reporte mensual (primaria sin número de puesto) |
-| M7 | Panel del director | % en Zona Impulso por aula, movimiento entre zonas, promedio por curso, comparación en el tiempo |
-| M8 | Alertas tempranas | Aviso semanal a tutores: quién bajó de 13 o acumula faltas |
-| M9 | Notificaciones | Correo y WhatsApp a familias y tutores |
-| M10 | Importación de notas | Carga de Excel del SIAGIE |
-| M11 | Cálculo programado | Cierre automático de cada mes (cron) |
-| M12 | Seguridad y auditoría | Cifrado, respaldos, registro de accesos (Ley 29733) |
-
----
+| # | Módulo | Qué hace | Estado |
+|---|---|---|---|
+| M1 | Usuarios y acceso | Login con JWT y 4 roles: dirección, tutor, profesor, estudiante | Programado |
+| M2 | **Pruebas semanales** | El profesor registra la nota de la prueba semanal de cada curso | **Programado (núcleo)** |
+| M3 | **Índice Impulso y ranking** | Promedio del mes, índice, puesto y zona por aula | **Programado (núcleo)** |
+| M4 | **Beneficios e impulsos** | El sistema propone beneficios y metas; el tutor aprueba | **Programado (núcleo)** |
+| M5 | **Portal del estudiante** | Notas, avance, zona, impulsos y beneficios ganados | **Programado (núcleo)** |
+| M6 | Hábitos y convivencia | Registro mensual del tutor | Programado |
+| M7 | Mentoría par con seguimiento | Asignar mentor del Top 5 y registrar sesiones | Solo documentado |
+| M8 | Vista de la familia | Reporte mensual y guía para padres | Solo documentado |
+| M9 | Panel del director | Indicadores de todo el colegio y comparación entre años | Parcial (ve todas las aulas) |
+| M10 | Alertas tempranas | Aviso semanal a tutores: quién bajó de 13 o acumula faltas | Solo documentado |
+| M11 | Notificaciones | Correo y WhatsApp a familias y tutores | Solo documentado |
+| M12 | Importación de notas | Carga de Excel del SIAGIE | Solo documentado |
+| M13 | Seguridad y auditoría | Registro de accesos (Ley 29733) | Parcial (logs de peticiones) |
 
 ## 3. Flujo principal elegido (core)
 
-**"El tutor registra el mes de su aula y el sistema calcula el ranking y las zonas."**
+**"De la prueba semanal al beneficio": el profesor registra notas, el sistema mide el avance y propone beneficios, el tutor los aprueba y el estudiante los ve."**
 
-Por qué este y no otro:
+Por qué este flujo:
 
-- Es el corazón del sistema: sin índice no hay zonas, y sin zonas no hay plan de apoyo, mentores, reconocimientos ni panel. Todos los demás módulos dependen de este.
-- Encaja con lo que pide la consigna: tiene CRUD real (estudiantes y registros mensuales), un listado interactivo (ranking) y formularios.
-- Se puede demostrar en 15 minutos: entrar, registrar datos y ver cómo cambian el puesto y la zona.
+- Es la idea del proyecto de punta a punta: un portal de notas que, según el avance, motiva con beneficios e impulsos.
+- Todo lo demás (mentorías, familias, alertas, notificaciones) depende de estas notas y de estas decisiones.
+- Tiene CRUD completo (pruebas con sus notas, hábitos, estudiantes, impulsos), listados interactivos y formularios.
+- Se demuestra en 15 minutos con 3 cuentas: profesor, tutora y estudiante.
 
 ### El flujo paso a paso (lo que se mostrará en la sustentación)
 
-1. El tutor inicia sesión → recibe un token JWT.
-2. Ve sus aulas y elige una.
-3. Gestiona los estudiantes del aula (agregar, editar, retirar).
-4. Elige el mes y llena el registro de cada estudiante: notas por curso, asistencia, puntualidad, tareas, hora de lectura y rúbrica de convivencia.
-5. El sistema calcula el **Índice Impulso**, ordena el ranking y asigna la **zona** (Destacada, Avance, Impulso).
-6. Ve el **Top 5**, el **Top 5 de mayor mejora** y quiénes están en Zona Impulso.
-7. Corrige un dato (PUT) o borra un registro (DELETE) y el ranking se recalcula al instante.
-
----
+1. **Profesor** (`docente.matematica`): entra, ve sus cursos y registra la prueba de la semana 4 de Matemática en 3.° B.
+2. **Tutora** (`tutor.secundaria`): ve la tabla de notas del aula con la semana 4 ya incluida.
+3. Registra los hábitos y la convivencia de un alumno pendiente.
+4. Abre el **ranking**: índice, puesto y zona de cada alumno, dona de zonas y evolución mensual.
+5. Abre **Beneficios**: el sistema propone diploma, insignias, mentor, plan de apoyo, reforzamiento y, por ser cierre del año, becas y orientación COAR. Aprueba algunos y descarta otro.
+6. A una alumna de la Zona Impulso le agrega un **impulso** sugerido.
+7. **Estudiante** (`estudiante.secundaria`): ve sus notas semanales, su promedio mes a mes con la meta de 13, sus impulsos y los beneficios aprobados.
 
 ## 4. Matriz de alcance (qué se documenta y qué se programa)
 
 | Módulo / funcionalidad | En el informe | En código y despliegue |
 |---|---|---|
-| Login con JWT (rol tutor) + rutas protegidas en front y back | Documentado técnicamente | **100% programado, integrado y desplegado** |
-| CRUD de estudiantes del aula | Documentado técnicamente | **100% programado, integrado y desplegado** |
-| CRUD del registro mensual (notas, hábitos, convivencia) | Documentado técnicamente | **100% programado, integrado y desplegado** |
-| Cálculo del Índice Impulso, ranking, zonas, Top 5 y Top mejora | Documentado técnicamente | **100% programado, integrado y desplegado** |
+| Login con JWT, 4 roles, rutas protegidas en front y back | Documentado técnicamente | **100% programado, integrado y desplegado** |
+| Pruebas semanales: CRUD de pruebas y sus notas (profesor) | Documentado técnicamente | **100% programado, integrado y desplegado** |
+| Índice Impulso, ranking, zonas, Top 5, Top mejora y evolución | Documentado técnicamente | **100% programado, integrado y desplegado** |
+| Beneficios del mes y anuales: propuestas, aprobar, descartar, deshacer | Documentado técnicamente | **100% programado, integrado y desplegado** |
+| Impulsos (metas cortas): sugeridos, CRUD y estado | Documentado técnicamente | **100% programado, integrado y desplegado** |
+| Portal del estudiante (avance, notas, beneficios) | Documentado técnicamente | **100% programado, integrado y desplegado** |
+| Hábitos y convivencia del mes (tutor) y CRUD de estudiantes | Documentado técnicamente | **100% programado, integrado y desplegado** |
 | Logs de la API y endpoint de salud | Documentado técnicamente | **Programado y desplegado** |
-| Gestión general de usuarios y los otros 7 roles | Descrito a nivel conceptual | No implementado (fuera de alcance) |
-| Plan de apoyo, metas y revisiones | Descrito a nivel conceptual | No implementado (fuera de alcance) |
-| Mentoría par | Descrito a nivel conceptual | No implementado |
-| Reconocimientos, becas y descuentos | Descrito a nivel conceptual | No implementado |
-| Vista de estudiante y familia, reporte mensual | Descrito a nivel conceptual | No implementado |
-| Panel del director y gráficos | Descrito a nivel conceptual | No implementado |
+| Mentoría par con registro de sesiones | Descrito a nivel conceptual | No implementado (se propone y aprueba el rol, sin seguimiento de sesiones) |
+| Vista y reporte para la familia | Descrito a nivel conceptual | No implementado |
+| Panel del director con indicadores del colegio | Descrito a nivel conceptual | Parcial: la dirección ve todas las aulas |
 | Alertas tempranas y notificaciones (correo, WhatsApp) | Descrito a nivel conceptual | No implementado |
 | Importación desde SIAGIE | Descrito a nivel conceptual | No implementado |
-| Cálculo automático mensual (cron) | Descrito a nivel conceptual | No implementado: en el núcleo el cálculo se hace al pedir el ranking |
-
----
+| Cierre mensual automático (cron) | Descrito a nivel conceptual | No implementado: todo se calcula al consultar |
+| Exámenes en línea dentro del portal | Descrito a nivel conceptual | No implementado: la prueba se rinde en clase y el profesor registra la nota |
 
 ## 5. Stack del núcleo
 
@@ -127,25 +124,7 @@ PostgreSQL (Neon)
 
 ## 6. Modelo de base de datos
 
-### Tablas del núcleo (se programan)
-
-| Tabla | Campos principales |
-|---|---|
-| `usuarios` | id, nombre, email, password_hash, rol (`TUTOR`, `DIRECTOR`) |
-| `aulas` | id, nombre (ej. "3.° B"), nivel (`PRIMARIA` / `SECUNDARIA`), grado, tutor_id → usuarios |
-| `estudiantes` | id, nombres, apellidos, codigo, aula_id → aulas, activo |
-| `cursos` | id, nombre, priorizado (sí/no) |
-| `periodos` | id, anio, mes (un periodo = un mes) |
-| `registros_mensuales` | id, estudiante_id, periodo_id, asistencia_pct, puntualidad_pct, tareas_pct, lectura_pct, conv_participacion, conv_respeto, conv_equipo (1 a 4), único por estudiante + periodo |
-| `notas` | id, registro_id → registros_mensuales, curso_id → cursos, nota (0 a 20) |
-
-El índice, el puesto y la zona **no se guardan**: se calculan cada vez que se pide el ranking. Así nunca quedan desactualizados.
-
-### Tablas futuras (solo en el informe)
-
-`familias`, `planes_apoyo`, `metas`, `revisiones`, `mentorias`, `reconocimientos`, `insignias`, `alertas`, `notificaciones`, `importaciones`, `auditoria_accesos`, `historial_ranking` (foto del cierre de cada mes).
-
----
+12 tablas programadas: `usuarios`, `aulas`, `estudiantes`, `cursos`, `asignaciones`, `periodos`, `pruebas`, `notas_prueba`, `registros_mensuales`, `beneficios`, `decisiones_beneficio`, `metas`. El diagrama y las reglas están en [BASE_DE_DATOS.md](BASE_DE_DATOS.md).
 
 ## 7. Cómo se calcula el índice (versión que se programa)
 
@@ -153,7 +132,7 @@ Todo se lleva a escala de 0 a 100.
 
 | Componente | Cálculo |
 |---|---|
-| **R** Rendimiento | Promedio de notas del mes, donde los cursos priorizados valen doble. `R = promedio / 20 × 100` |
+| **R** Rendimiento | Promedio de cada curso con sus pruebas semanales; luego promedio de cursos con los priorizados al doble. `R = promedio / 20 × 100` |
 | **M** Mejora | Diferencia con el promedio del mes anterior. `M = 50 + diferencia × 10`, limitado entre 0 y 100. Mantenerse = 50; subir 5 puntos o más = 100. Primer mes sin historial = 50 |
 | **H** Hábitos | Promedio de asistencia %, puntualidad %, tareas % y lectura % |
 | **C** Convivencia | Rúbrica de 3 criterios de 1 a 4. `C = (suma − 3) / 9 × 100` |
@@ -176,40 +155,29 @@ Todo se lleva a escala de 0 a 100.
 
 ## 8. Endpoints de la API
 
-Todas las rutas, salvo `login` y `health`, piden el token JWT. El tutor solo puede tocar sus propias aulas.
+32 endpoints REST. La lista completa con ejemplos está en [API.md](API.md). Los del núcleo:
 
 | Método | Ruta | Qué hace |
 |---|---|---|
-| POST | `/api/auth/login` | Recibe email y contraseña, devuelve el token y los datos del usuario |
-| GET | `/api/auth/me` | Devuelve el usuario dueño del token (sirve para validar la sesión) |
-| GET | `/api/health` | Estado de la API y de la base de datos (para el monitoreo) |
-| GET | `/api/aulas` | Aulas del tutor |
-| GET | `/api/aulas/:id/estudiantes` | Estudiantes de un aula |
-| POST | `/api/estudiantes` | Crear estudiante |
-| PUT | `/api/estudiantes/:id` | Editar estudiante |
-| DELETE | `/api/estudiantes/:id` | Retirar estudiante |
-| GET | `/api/periodos` | Lista de meses |
-| GET | `/api/aulas/:id/registros?periodo=` | Registros del mes de un aula |
-| POST | `/api/registros` | Crear el registro mensual de un estudiante (con sus notas) |
-| PUT | `/api/registros/:id` | Corregir un registro |
-| DELETE | `/api/registros/:id` | Borrar un registro |
-| GET | `/api/aulas/:id/ranking?periodo=` | Índice, puesto y zona de cada estudiante + Top 5 + Top mejora + resumen de zonas |
-| GET | `/api/aulas/:id/evolucion` | Por cada mes: evaluados, promedio del aula y cuántos en Zona Impulso |
-| GET | `/api/cursos` | Cursos para armar el formulario |
-
----
+| POST | `/api/auth/login` | Login, devuelve el JWT |
+| GET, POST, PUT, DELETE | `/api/pruebas` | Pruebas semanales y sus notas (profesor) |
+| GET | `/api/aulas/:id/notas` | Notas del aula por curso (tutor) |
+| GET | `/api/aulas/:id/ranking` | Índice, puesto y zona |
+| GET | `/api/aulas/:id/beneficios` | Propuestas, decisiones e impulsos |
+| PUT | `/api/beneficios/decision` | Aprobar, descartar o deshacer |
+| POST, PUT, DELETE | `/api/metas` | Impulsos |
+| GET | `/api/mi-avance` | Portal del estudiante |
 
 ## 9. Pantallas del front-end
 
-| Pantalla | Contenido |
+| Rol | Pantallas |
 |---|---|
-| Login | Dos paneles: captura real del sistema y formulario, con cuentas de prueba |
-| Inicio | Saludo, botón para completar el registro del mes, 4 indicadores y una tarjeta por aula |
-| Ranking | Dona de zonas, columnas de Zona Impulso por mes, tabla con índice, puesto y zona, Top 5 y Top mejora |
-| Registro del mes | Avance del registro, filtro de pendientes y formulario por estudiante |
-| Estudiantes | Tabla con búsqueda, agregar, editar y eliminar |
+| Todos | Login en dos paneles con cuentas de prueba |
+| Profesor | Mis cursos; pruebas de un curso con formulario de notas |
+| Tutor y dirección | Inicio con indicadores; por aula: Ranking, Notas, Hábitos del mes, Beneficios, Estudiantes |
+| Estudiante | Mi avance, Mis notas, Beneficios e impulsos |
 
-Navegación con menú lateral (desplegable en celular). Front protegido: sin token válido redirige al login; si el token vence, cierra la sesión sola. Solo modo claro.
+Menú lateral según el rol (desplegable en celular). Solo modo claro.
 
 ## 10. Cronograma (modo rápido)
 
@@ -265,12 +233,16 @@ Forma de trabajo: una rama por tarea (`feat/login`, `feat/ranking`…), Pull Req
 
 | Tema | Decisión |
 |---|---|
+| Idea central | Portal de notas con prueba semanal; según el avance se proponen beneficios e impulsos |
+| Prueba semanal | Se rinde en clase; el profesor registra la nota en el portal |
+| Beneficios | El sistema propone y el tutor aprueba; lo aprobado no se quita |
+| Estudiantes | Tienen su propio acceso; en primaria no ven su número de puesto |
 | Equipo | 3 integrantes (nombres pendientes) |
 | Fechas | Semana 17 = esta semana, Semana 18 = la siguiente |
 | Stack | React + Vite + Tailwind / Express / PostgreSQL con `pg` (sección 5) |
 | Regla de zonas | Promedio ≤ 13 siempre es Zona Impulso; el Top 5 se elige entre los demás. Se puede ajustar luego |
 | Fórmula de mejora | +1 punto de promedio = +10 en M (sección 7). Se puede ajustar luego |
-| Datos de la demo | 13 aulas (7 de primaria, 6 de secundaria), 332 estudiantes ficticios, marzo a noviembre de 2026; 2 pendientes por aula en noviembre |
+| Datos de la demo | 13 aulas, 327 estudiantes con cuenta, 8 profesores, 4 pruebas semanales por curso y mes de marzo a noviembre de 2026; en noviembre falta la semana 4 |
 | Despliegue | Front y API en Vercel (dos proyectos), base de datos en Neon |
 | Interfaz | Solo modo claro |
 

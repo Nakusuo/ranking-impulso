@@ -47,16 +47,38 @@ sequenceDiagram
 - Un temporizador cierra la sesión justo cuando el token vence.
 - Si cualquier petición recibe 401, el cliente ([`api.js`](../frontend/src/api.js)) cierra la sesión y muestra el motivo en el login.
 
-## Permisos por aula
+## Permisos por rol
 
-Tener un token válido no basta: un tutor **solo puede ver y modificar sus propias aulas**. La función `obtenerAulaPermitida` se usa en todas las rutas que tocan un aula, un estudiante o un registro:
+Tener un token válido no basta. Hay dos controles más:
 
-| Rol | Puede |
+**1. Por rol**, según el prefijo de la ruta ([`app.js`](../backend/src/app.js), middleware `requiereRol`):
+
+| Rutas | Roles |
 |---|---|
-| `TUTOR` | Solo las aulas donde `aulas.tutor_id` es su id |
-| `DIRECTOR` | Todas las aulas |
+| `/aulas`, `/estudiantes`, `/registros`, `/beneficios`, `/metas` | `TUTOR`, `DIRECTOR` |
+| `/mis-cursos`, `/pruebas` | `DOCENTE`, `TUTOR`, `DIRECTOR` |
+| `/mi-avance` | `ESTUDIANTE` |
 
-Si un tutor pide un aula ajena (por ejemplo, cambiando el número en la URL) la API responde **403 "No tienes acceso a esta aula"**.
+**2. Por dato**, dentro de cada ruta:
+
+| Rol | Solo puede |
+|---|---|
+| `TUTOR` | Ver y modificar sus aulas (`aulas.tutor_id`). Ver, sin editar, las pruebas de su aula |
+| `DOCENTE` | Registrar y corregir pruebas de los cursos que tiene asignados (`asignaciones`) |
+| `ESTUDIANTE` | Ver solo sus propios datos (`estudiantes.usuario_id`), y en primaria sin su número de puesto |
+| `DIRECTOR` | Todo |
+
+Ejemplos de lo que la API bloquea:
+
+| Intento | Respuesta |
+|---|---|
+| Un tutor abre el aula de otro cambiando el número en la URL | 403 "No tienes acceso a esta aula" |
+| El profesor de Inglés edita una prueba de Matemática | 403 "Solo el profesor del curso puede registrar sus pruebas" |
+| Un profesor pide el ranking de un aula | 403 "Tu rol no tiene acceso a esta sección" |
+| Un estudiante pide `/api/aulas` | 403 "Tu rol no tiene acceso a esta sección" |
+| Un profesor pone notas a un alumno de otra aula | 400 "Hay estudiantes que no pertenecen al aula" |
+
+En el front, cada pantalla también está limitada por rol (`SoloRoles` en [`App.jsx`](../frontend/src/App.jsx)): si un estudiante escribe `/aulas/11/ranking` en la barra, vuelve a su inicio. Esto es solo comodidad: la protección real es la de la API.
 
 ## Otras medidas
 

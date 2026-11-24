@@ -1,6 +1,8 @@
 # Ranking Impulso
 
-Plataforma web escolar que usa la posición de cada estudiante en el ranking de su aula para decidir **qué apoyo recibe**, no para castigarlo. Quienes tienen promedio de 13 o menos entran a la **Zona Impulso** (plan de apoyo); los 5 mejores del aula forman la **Zona Destacada** (reconocimiento y rol de mentor).
+Portal escolar de notas donde los profesores registran la **prueba semanal** de cada curso, el sistema sigue el **avance** de cada estudiante mes a mes y, según ese avance, **propone beneficios e impulsos** para motivarlo. El tutor aprueba cada propuesta y el estudiante ve en su portal sus notas, su progreso y lo que ganó.
+
+El ranking del aula sirve para decidir **qué apoyo recibe** cada estudiante, no para castigarlo: con promedio de 13 o menos entra a la **Zona Impulso** (plan de apoyo con metas cortas); los 5 mejores forman la **Zona Destacada** (reconocimientos y rol de mentor).
 
 Proyecto final del curso **Desarrollo Full Stack (100000S71F)**, Universidad Tecnológica del Perú.
 
@@ -12,25 +14,50 @@ Proyecto final del curso **Desarrollo Full Stack (100000S71F)**, Universidad Tec
 
 Cuentas de prueba (contraseña `Impulso2026`):
 
-| Correo | Qué ve |
-|---|---|
-| `tutor.secundaria@impulso.edu.pe` | Su aula, 3.° B de secundaria |
-| `tutor.primaria@impulso.edu.pe` | Su aula, 5.° A de primaria |
-| `director@impulso.edu.pe` | Las 13 aulas del colegio |
+| Correo | Rol | Qué ve |
+|---|---|---|
+| `docente.matematica@impulso.edu.pe` | Profesor | Sus 6 cursos de Matemática; registra las pruebas semanales |
+| `tutor.secundaria@impulso.edu.pe` | Tutora | Aula 3.° B: notas, hábitos, ranking, beneficios e impulsos |
+| `tutor.primaria@impulso.edu.pe` | Tutor | Aula 5.° A; además dicta sus cursos (en primaria el tutor enseña casi todo) |
+| `estudiante.secundaria@impulso.edu.pe` | Estudiante | Fernanda, 3.° B, en Zona Impulso y mejorando |
+| `estudiante.primaria@impulso.edu.pe` | Estudiante | 5.° A, Zona Destacada (en primaria no ve su número de puesto) |
+| `director@impulso.edu.pe` | Directora | Las 13 aulas del colegio |
 
 ![Ranking de un aula con la distribución por zonas y la evolución mensual](docs/capturas/03-ranking.png)
 
 ## Qué hace
 
-Este repositorio contiene el **flujo principal** del sistema, construido de punta a punta:
+```mermaid
+flowchart LR
+    P["Profesor<br/>registra la prueba semanal"] --> N["Notas del mes<br/>promedio por curso"]
+    T1["Tutor<br/>registra hábitos y convivencia"] --> I
+    N --> I["Índice Impulso<br/>ranking y zona"]
+    I --> B["El sistema propone<br/>beneficios e impulsos"]
+    B --> T2["El tutor<br/>aprueba o descarta"]
+    T2 --> E["Estudiante<br/>ve notas, avance y beneficios"]
+```
 
-1. El tutor inicia sesión (JWT) y ve un resumen de su aula.
-2. Registra los datos del mes de cada estudiante: notas por curso, asistencia, puntualidad, tareas, hora de lectura y una rúbrica de convivencia.
-3. El sistema calcula el **Índice Impulso** (0 a 100), ordena el ranking y asigna la zona: Destacada, Avance o Impulso.
-4. El tutor ve el Top 5, el Top de mayor mejora, la distribución por zonas y cómo cambia la Zona Impulso mes a mes.
-5. Puede crear, editar y eliminar estudiantes y registros; el ranking se recalcula al instante.
+| Rol | Puede |
+|---|---|
+| **Profesor de curso** | Registrar, corregir y eliminar la prueba semanal de cada curso que dicta (CRUD de pruebas y notas) |
+| **Tutor de aula** | Ver las notas de su aula, registrar hábitos y convivencia, ver el ranking, aprobar o descartar beneficios, asignar impulsos (metas cortas), gestionar estudiantes |
+| **Estudiante** | Ver sus notas semanales, su promedio mes a mes, su zona, sus impulsos y los beneficios que ganó |
+| **Dirección** | Todo lo del tutor en las 13 aulas |
 
-El resto de la plataforma (planes de apoyo, mentorías, reconocimientos, panel del director, notificaciones) está descrito en el informe y en [docs/PLAN.md](docs/PLAN.md), pero no se programa en este alcance.
+**Beneficios que el sistema propone** (según el manual del proyecto):
+
+| Para quién | Beneficios |
+|---|---|
+| Top 5 del mes | Diploma del mes, insignia Destacado, rol de mentor par; en primaria, elegir una actividad del aula |
+| Top 5 de mayor mejora | Mención Top mejora (también puede ganarla alguien de la Zona Impulso) |
+| Quien sale de la Zona Impulso | Insignia Superación |
+| Zona Impulso | Plan de apoyo, reforzamiento en su curso más bajo, mentor asignado e **impulsos** sugeridos según sus notas y hábitos |
+| Primaria | Lector del mes (mayor constancia en la hora de lectura) |
+| Cierre del año | Media beca (Top 5 del año), descuento en la pensión (quien más mejoró), orientación COAR (secundaria desde 2.°) y orientación universitaria (4.° y 5.°) |
+
+Lo aprobado ya no se quita aunque el estudiante baje después. Las becas se deciden con el promedio de todo el año, así un mal mes no hace perder un beneficio grande.
+
+Lo que queda solo documentado (mentorías con seguimiento, reportes a familias, notificaciones por WhatsApp, importación desde SIAGIE) está en [docs/PLAN.md](docs/PLAN.md).
 
 ## Documentación
 
@@ -41,6 +68,7 @@ El resto de la plataforma (planes de apoyo, mentorías, reconocimientos, panel d
 | [API](docs/API.md) | Todos los endpoints con ejemplos de petición y respuesta |
 | [Base de datos](docs/BASE_DE_DATOS.md) | Diagrama entidad-relación, tablas y reglas |
 | [Cálculo del índice](docs/CALCULO_DEL_INDICE.md) | Fórmula, zonas y un ejemplo resuelto paso a paso |
+| [Beneficios e impulsos](docs/BENEFICIOS.md) | Reglas que proponen cada beneficio, impulsos sugeridos y decisiones del tutor |
 | [Seguridad](docs/SEGURIDAD.md) | Login con JWT, protección de rutas en front y back, permisos por aula |
 | [Despliegue y monitoreo](docs/DESPLIEGUE.md) | Vercel, Neon, variables de entorno y logs |
 | [Cómo contribuir](docs/CONTRIBUIR.md) | Ramas, commits y Pull Requests para el equipo |
@@ -54,7 +82,7 @@ El resto de la plataforma (planes de apoyo, mentorías, reconocimientos, panel d
 | Base de datos | PostgreSQL (driver `pg`, SQL sin ORM) |
 | Logs | pino y pino-http |
 | Despliegue | Vercel (front y API), Neon (PostgreSQL) |
-| Pruebas | `node:test` para el cálculo del índice |
+| Pruebas | `node:test` para el cálculo del índice y las reglas de beneficios |
 
 ## Instalación local
 
@@ -86,7 +114,7 @@ Comandos útiles:
 | Dónde | Comando | Qué hace |
 |---|---|---|
 | `backend/` | `npm run dev` | API con recarga automática |
-| `backend/` | `npm test` | Pruebas del cálculo del índice |
+| `backend/` | `npm test` | Pruebas del índice y de los beneficios |
 | `backend/` | `npm run db:setup` | Borra y recrea las tablas con datos de prueba |
 | `frontend/` | `npm run dev` | Front con recarga automática |
 | `frontend/` | `npm run build` | Versión de producción en `dist/` |
@@ -112,20 +140,22 @@ El detalle de cada carpeta está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
 
 ## Capturas
 
-| Inicio del tutor | Registro del mes |
+| Estudiante: mi avance | Tutor: beneficios e impulsos |
 |---|---|
-| ![Inicio](docs/capturas/02-inicio.png) | ![Registro del mes](docs/capturas/05-registro.png) |
-| **Validación del formulario** | **Vista de la directora** |
-| ![Formulario con errores](docs/capturas/06-formulario-validacion.png) | ![Directora](docs/capturas/08-directora.png) |
-| **Login** | **Celular** |
-| ![Login](docs/capturas/01-login.png) | <img src="docs/capturas/09-celular-ranking.png" alt="Ranking en celular" width="260"> |
+| ![Mi avance](docs/capturas/10-estudiante-avance.png) | ![Beneficios](docs/capturas/11-tutor-beneficios.png) |
+| **Profesor: mis cursos** | **Profesor: registrar la prueba semanal** |
+| ![Mis cursos](docs/capturas/12-profesor-cursos.png) | ![Registrar prueba](docs/capturas/13-profesor-prueba.png) |
+| **Tutor: notas del aula** | **Estudiante: mis notas** |
+| ![Notas del aula](docs/capturas/14-tutor-notas.png) | ![Mis notas](docs/capturas/15-estudiante-notas.png) |
+| **Ranking del aula** | **Login** |
+| ![Ranking](docs/capturas/03-ranking.png) | ![Login](docs/capturas/01-login.png) |
 
 ## Datos de prueba
 
 Todos los nombres son ficticios. `npm run db:setup` genera siempre los mismos datos:
 
-- 13 aulas (7 de primaria y 6 de secundaria), cada una con su tutor.
-- 332 estudiantes, entre 22 y 29 por aula.
-- Registros de marzo a noviembre de 2026 con los cursos de cada nivel.
-- Cada estudiante tiene su nivel, cursos fuertes y débiles y una tendencia; quienes reciben apoyo tienden a mejorar, por eso la Zona Impulso baja de 29,5 % en marzo a cerca de 23 % en noviembre.
-- En noviembre quedan 2 estudiantes por aula sin registrar, para hacerlo en vivo durante la demostración.
+- 13 aulas (7 de primaria y 6 de secundaria), 327 estudiantes con su cuenta, 13 tutores, 8 profesores de secundaria y una directora.
+- 4 pruebas semanales por curso y mes, de marzo a noviembre de 2026, con temas reales de cada curso (3150 pruebas, unas 78 mil notas).
+- Hábitos y convivencia de cada mes.
+- Historial de beneficios aprobados o descartados y de impulsos logrados o no, de marzo a octubre, generado con las mismas reglas de la aplicación.
+- Para la demostración en noviembre: falta la prueba de la semana 4 en todos los cursos, quedan 2 estudiantes por aula sin hábitos registrados y los beneficios del mes están por revisar.
