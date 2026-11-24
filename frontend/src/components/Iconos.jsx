@@ -92,3 +92,35 @@ export const IconoBuscar = crear(
     <path d="m20 20-4.2-4.2" />
   </>,
 );
+export const IconoNotas = crear(
+  <>
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
+    <path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" />
+    <path d="M9 8h7" />
+    <path d="M9 12h5" />
+  </>,
+);
+export const IconoBeneficio = crear(
+  <>
+    <circle cx="12" cy="9" r="5.5" />
+    <path d="m8.5 13.5-1.5 7.5 5-2.5 5 2.5-1.5-7.5" />
+  </>,
+);
+export const IconoCursos = crear(
+  <>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="m13.5 6.5 4 4" />
+  </>,
+);
+export const IconoMeta = crear(
+  <>
+    <path d="M5 21V4" />
+    <path d="M5 4h11l-2 4 2 4H5" />
+  </>,
+);
+export const IconoMas = crear(
+  <>
+    <path d="M12 5v14" />
+    <path d="M5 12h14" />
+  </>,
+);

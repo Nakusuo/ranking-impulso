@@ -15,46 +15,35 @@ const CONVIVENCIA = [
 ];
 const NIVELES_RUBRICA = ['', '1, en inicio', '2, en proceso', '3, logrado', '4, destacado'];
 
-function valoresIniciales(registro, cursos) {
-  const v = { notas: {} };
-  for (const c of cursos) v.notas[c.id] = '';
+function valoresIniciales(registro) {
+  const v = {};
   for (const [clave] of HABITOS) v[clave] = '';
   for (const [clave] of CONVIVENCIA) v[clave] = '3';
   if (registro) {
-    for (const n of registro.notas) v.notas[n.cursoId] = String(n.nota);
     for (const [clave, campo] of [...HABITOS, ...CONVIVENCIA]) v[clave] = String(registro[campo]);
   }
   return v;
 }
 
-function validar(v, cursos) {
+function validar(v) {
   const errores = {};
-  const notas = [];
-  for (const c of cursos) {
-    const t = v.notas[c.id];
-    if (t === '') continue;
-    const n = Number(t);
-    if (!Number.isInteger(n) || n < 0 || n > 20) errores[`nota-${c.id}`] = 'Entero de 0 a 20';
-    else notas.push({ cursoId: c.id, nota: n });
-  }
-  if (notas.length === 0 && !Object.keys(errores).length) errores.notas = 'Registra al menos una nota.';
   for (const [clave] of HABITOS) {
     const n = Number(v[clave]);
     if (v[clave] === '' || !Number.isInteger(n) || n < 0 || n > 100) errores[clave] = 'Entero de 0 a 100';
   }
-  return { errores, notas };
+  return { errores };
 }
 
 /** Lleva el cursor al primer campo con error, en el orden del formulario. */
 function enfocarPrimerError(errs) {
   const orden = [...document.querySelectorAll('dialog[open] input')].map((el) => el.id);
-  const primero = orden.find((id) => errs[id]) ?? (errs.notas ? orden[0] : null);
+  const primero = orden.find((id) => errs[id]);
   if (primero) document.getElementById(primero)?.focus();
 }
 
-export default function RegistroForm({ estudiante, periodo, cursos, alGuardar, alCerrar }) {
+export default function RegistroForm({ estudiante, periodo, alGuardar, alCerrar }) {
   const registro = estudiante.registro;
-  const [v, setV] = useState(() => valoresIniciales(registro, cursos));
+  const [v, setV] = useState(() => valoresIniciales(registro));
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState(null);
   const [guardando, setGuardando] = useState(false);
@@ -63,11 +52,10 @@ export default function RegistroForm({ estudiante, periodo, cursos, alGuardar, a
   const avisar = useAviso();
 
   const cambiar = (clave, valor) => setV((prev) => ({ ...prev, [clave]: valor }));
-  const cambiarNota = (cursoId, valor) => setV((prev) => ({ ...prev, notas: { ...prev.notas, [cursoId]: valor } }));
 
   const guardar = async (e) => {
     e.preventDefault();
-    const { errores: errs, notas } = validar(v, cursos);
+    const { errores: errs } = validar(v);
     setErrores(errs);
     setErrorGeneral(null);
     if (Object.keys(errs).length) {
@@ -75,7 +63,7 @@ export default function RegistroForm({ estudiante, periodo, cursos, alGuardar, a
       return;
     }
 
-    const cuerpo = { notas };
+    const cuerpo = {};
     for (const [clave] of [...HABITOS, ...CONVIVENCIA]) cuerpo[clave] = Number(v[clave]);
     setGuardando(true);
     try {
@@ -118,28 +106,11 @@ export default function RegistroForm({ estudiante, periodo, cursos, alGuardar, a
         </p>
       )}
 
-      <fieldset>
-        <legend className="font-semibold">Notas del mes (0 a 20)</legend>
-        <p className="mb-3 text-xs text-texto-suave">Los cursos priorizados valen doble en el promedio. Deja vacío un curso no evaluado.</p>
-        {errores.notas && <p className="mb-2 text-sm text-peligro">{errores.notas}</p>}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {cursos.map((c) => (
-            <Campo
-              key={c.id}
-              id={`nota-${c.id}`}
-              etiqueta={c.nombre}
-              ayuda={c.priorizado ? 'Priorizado' : undefined}
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={20}
-              value={v.notas[c.id]}
-              error={errores[`nota-${c.id}`]}
-              onChange={(e) => cambiarNota(c.id, e.target.value)}
-            />
-          ))}
-        </div>
-      </fieldset>
+      <p className="rounded-xl bg-superficie-2 px-4 py-3 text-sm text-texto-suave">
+        Las notas del mes salen solas de las pruebas semanales que registra cada profesor
+        {estudiante.cursosConNota != null && ` (este mes tiene notas en ${estudiante.cursosConNota} cursos)`}. Aquí van los
+        hábitos y la convivencia.
+      </p>
 
       <fieldset>
         <legend className="mb-3 font-semibold">Hábitos (% del mes)</legend>
@@ -200,7 +171,7 @@ export default function RegistroForm({ estudiante, periodo, cursos, alGuardar, a
       <Confirmar
         abierto={confirmarBorrar}
         titulo="Eliminar registro"
-        mensaje={`Se borrarán las notas, hábitos y convivencia de ${estudiante.nombres} en este mes. El ranking se recalculará sin este estudiante.`}
+        mensaje={`Se borrarán los hábitos y la convivencia de ${estudiante.nombres} en este mes. Sin ellos no entra al ranking del mes.`}
         textoConfirmar="Eliminar registro"
         cargando={borrando}
         alConfirmar={borrar}

@@ -6,14 +6,11 @@ import RegistroForm from './RegistroForm.jsx';
 export default function Registros() {
   const { aula, periodo } = useOutletContext();
   const registros = useApi(`/aulas/${aula.id}/registros?periodo=${periodo.id}`);
-  const cursos = useApi(`/cursos?nivel=${aula.nivel}`);
   const [editando, setEditando] = useState(null); // estudiante abierto en el formulario
   const [filtro, setFiltro] = useState('TODOS');
 
-  if ((registros.cargando && !registros.datos) || cursos.cargando) return <Cargando texto="Cargando registros" />;
-  if (registros.error || cursos.error) {
-    return <CajaError error={registros.error || cursos.error} alReintentar={() => (registros.recargar(), cursos.recargar())} />;
-  }
+  if (registros.cargando && !registros.datos) return <Cargando texto="Cargando registros" />;
+  if (registros.error) return <CajaError error={registros.error} alReintentar={registros.recargar} />;
 
   const estudiantes = registros.datos.estudiantes;
   const hechos = estudiantes.filter((e) => e.registro).length;
@@ -24,7 +21,7 @@ export default function Registros() {
     <div className="space-y-5">
       <section className="tarjeta p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">Registro de {nombreMes(periodo)}</h2>
+          <h2 className="text-lg font-semibold">Hábitos y convivencia de {nombreMes(periodo)}</h2>
           <p className="text-sm text-texto-suave">
             {hechos} de {estudiantes.length} estudiantes registrados
           </p>
@@ -43,7 +40,7 @@ export default function Registros() {
           />
         </div>
         <p className="mt-3 text-xs text-texto-suave">
-          Cada registro guarda las notas, los hábitos y la convivencia del mes. Al guardar, el ranking se recalcula.{' '}
+          Asistencia, puntualidad, tareas, hora de lectura y rúbrica de convivencia. Las notas salen de las pruebas semanales. Al guardar, el ranking se recalcula.{' '}
           <Link to={`../ranking?periodo=${periodo.id}`} className="font-semibold text-acento hover:underline">
             Ver ranking
           </Link>
@@ -125,7 +122,6 @@ export default function Registros() {
             key={editando.id}
             estudiante={editando}
             periodo={periodo}
-            cursos={cursos.datos}
             alCerrar={() => setEditando(null)}
             alGuardar={() => {
               setEditando(null);

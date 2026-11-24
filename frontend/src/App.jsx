@@ -2,14 +2,29 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch, useSearchParams } from 'react-router';
 import { RutaPrivada, useAuth } from './auth.jsx';
 import { fechaHoy, iniciales, useApi } from './components/ui.jsx';
-import { IconoCerrar, IconoInicio, IconoMenu, IconoSalir } from './components/Iconos.jsx';
-import { SECCIONES_AULA } from './components/secciones.js';
+import {
+  IconoBeneficio,
+  IconoCerrar,
+  IconoCursos,
+  IconoInicio,
+  IconoMenu,
+  IconoNotas,
+  IconoSalir,
+} from './components/Iconos.jsx';
+import { NOMBRE_ROL, SECCIONES_AULA } from './components/secciones.js';
 import Login from './pages/Login.jsx';
 import Inicio from './pages/Inicio.jsx';
 import AulaLayout from './pages/AulaLayout.jsx';
 import Ranking from './pages/Ranking.jsx';
+import Notas from './pages/Notas.jsx';
 import Registros from './pages/Registros.jsx';
+import Beneficios from './pages/Beneficios.jsx';
 import Estudiantes from './pages/Estudiantes.jsx';
+import MisCursos from './pages/MisCursos.jsx';
+import PruebasCurso from './pages/PruebasCurso.jsx';
+import MiAvance from './pages/estudiante/MiAvance.jsx';
+import MisNotas from './pages/estudiante/MisNotas.jsx';
+import MisBeneficios from './pages/estudiante/MisBeneficios.jsx';
 
 function Enlace({ to, Icono, children, end }) {
   return (
@@ -28,14 +43,38 @@ function Enlace({ to, Icono, children, end }) {
   );
 }
 
-function MenuLateral({ alNavegar }) {
-  const { cerrarSesion } = useAuth();
+/** Secciones del aula abierta (solo tutor y dirección). */
+function MenuAula() {
   const [params] = useSearchParams();
   const enAula = useMatch('/aulas/:aulaId/*');
   const aulaId = enAula?.params.aulaId;
-  const { datos } = useApi('/aulas');
+  const { datos } = useApi(aulaId ? '/aulas' : null);
+  if (!aulaId) return null;
   const aula = datos?.aulas.find((a) => String(a.id) === aulaId);
   const periodo = params.get('periodo');
+  return (
+    <div className="mt-6">
+      <div className="mb-2 px-3">
+        <p className="text-sm font-bold">{aula ? `Aula ${aula.nombre}` : 'Aula'}</p>
+        {aula && <p className="text-xs text-texto-suave">{aula.nivel === 'PRIMARIA' ? 'Primaria' : 'Secundaria'}</p>}
+      </div>
+      <div className="space-y-1">
+        {SECCIONES_AULA.map(({ ruta, texto, Icono }) => (
+          <Enlace key={ruta} to={`/aulas/${aulaId}/${ruta}${periodo ? `?periodo=${periodo}` : ''}`} Icono={Icono}>
+            {texto}
+          </Enlace>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MenuLateral({ alNavegar }) {
+  const { usuario, cerrarSesion } = useAuth();
+  const rol = usuario.rol;
+  // Los tutores de primaria también dictan cursos: si tiene alguno, se muestra "Mis cursos"
+  const cursos = useApi(rol === 'TUTOR' ? '/mis-cursos' : null);
+  const dictaCursos = rol === 'DOCENTE' || (rol === 'TUTOR' && cursos.datos?.cursos.length > 0);
 
   return (
     <nav aria-label="Menú principal" className="flex h-full flex-col" onClick={(e) => e.target.closest('a') && alNavegar?.()}>
@@ -45,26 +84,35 @@ function MenuLateral({ alNavegar }) {
       </Link>
 
       <div className="space-y-1">
-        <Enlace to="/" Icono={IconoInicio} end>
-          Inicio
-        </Enlace>
+        {rol === 'ESTUDIANTE' ? (
+          <>
+            <Enlace to="/" Icono={IconoInicio} end>
+              Mi avance
+            </Enlace>
+            <Enlace to="/mis-notas" Icono={IconoNotas}>
+              Mis notas
+            </Enlace>
+            <Enlace to="/mis-beneficios" Icono={IconoBeneficio}>
+              Beneficios e impulsos
+            </Enlace>
+          </>
+        ) : (
+          <>
+            {rol !== 'DOCENTE' && (
+              <Enlace to="/" Icono={IconoInicio} end>
+                Inicio
+              </Enlace>
+            )}
+            {dictaCursos && (
+              <Enlace to={rol === 'DOCENTE' ? '/' : '/cursos'} Icono={IconoCursos} end={rol === 'DOCENTE'}>
+                Mis cursos
+              </Enlace>
+            )}
+          </>
+        )}
       </div>
 
-      {aulaId && (
-        <div className="mt-6">
-          <div className="mb-2 px-3">
-            <p className="text-sm font-bold">{aula ? `Aula ${aula.nombre}` : 'Aula'}</p>
-            {aula && <p className="text-xs text-texto-suave">{aula.nivel === 'PRIMARIA' ? 'Primaria' : 'Secundaria'}</p>}
-          </div>
-          <div className="space-y-1">
-            {SECCIONES_AULA.map(({ ruta, texto, Icono }) => (
-              <Enlace key={ruta} to={`/aulas/${aulaId}/${ruta}${periodo ? `?periodo=${periodo}` : ''}`} Icono={Icono}>
-                {texto}
-              </Enlace>
-            ))}
-          </div>
-        </div>
-      )}
+      {(rol === 'TUTOR' || rol === 'DIRECTOR') && <MenuAula />}
 
       <div className="mt-auto pt-6">
         <button
@@ -88,7 +136,7 @@ function Marco() {
   return (
     <div className="min-h-dvh lg:pl-72">
       {/* Menú fijo en escritorio */}
-      <aside className="fixed inset-y-4 left-4 hidden w-64 rounded-3xl bg-superficie p-5 shadow-tarjeta lg:block">
+      <aside className="fixed inset-y-4 left-4 hidden w-64 overflow-y-auto rounded-3xl bg-superficie p-5 shadow-tarjeta lg:block">
         <MenuLateral />
       </aside>
 
@@ -96,7 +144,7 @@ function Marco() {
       {menuAbierto && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <button aria-label="Cerrar menú" className="absolute inset-0 bg-texto/40" onClick={() => setMenuAbierto(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] bg-superficie p-5 shadow-2xl">
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] overflow-y-auto bg-superficie p-5 shadow-2xl">
             <button
               onClick={() => setMenuAbierto(false)}
               aria-label="Cerrar menú"
@@ -127,9 +175,7 @@ function Marco() {
             </span>
             <span className="text-sm leading-tight">
               <span className="block font-semibold">{usuario.nombre}</span>
-              <span className="block text-xs text-texto-suave">
-                {usuario.rol === 'DIRECTOR' ? 'Dirección' : 'Tutoría de aula'}
-              </span>
+              <span className="block text-xs text-texto-suave">{NOMBRE_ROL[usuario.rol]}</span>
             </span>
           </div>
         </header>
@@ -140,6 +186,23 @@ function Marco() {
     </div>
   );
 }
+
+/** La página de inicio depende del rol. */
+function InicioPorRol() {
+  const { usuario } = useAuth();
+  if (usuario.rol === 'ESTUDIANTE') return <MiAvance />;
+  if (usuario.rol === 'DOCENTE') return <MisCursos />;
+  return <Inicio />;
+}
+
+/** Restringe una pantalla a ciertos roles; a los demás los lleva a su inicio. */
+function SoloRoles({ roles, children }) {
+  const { usuario } = useAuth();
+  return roles.includes(usuario.rol) ? children : <Navigate to="/" replace />;
+}
+
+const GESTION = ['TUTOR', 'DIRECTOR'];
+const PROFESORES = ['DOCENTE', 'TUTOR', 'DIRECTOR'];
 
 export default function App() {
   return (
@@ -152,11 +215,17 @@ export default function App() {
           </RutaPrivada>
         }
       >
-        <Route index element={<Inicio />} />
-        <Route path="aulas/:aulaId" element={<AulaLayout />}>
+        <Route index element={<InicioPorRol />} />
+        <Route path="cursos" element={<SoloRoles roles={PROFESORES}><MisCursos /></SoloRoles>} />
+        <Route path="cursos/:aulaId/:cursoId" element={<SoloRoles roles={PROFESORES}><PruebasCurso /></SoloRoles>} />
+        <Route path="mis-notas" element={<SoloRoles roles={['ESTUDIANTE']}><MisNotas /></SoloRoles>} />
+        <Route path="mis-beneficios" element={<SoloRoles roles={['ESTUDIANTE']}><MisBeneficios /></SoloRoles>} />
+        <Route path="aulas/:aulaId" element={<SoloRoles roles={GESTION}><AulaLayout /></SoloRoles>}>
           <Route index element={<Navigate to="ranking" replace />} />
           <Route path="ranking" element={<Ranking />} />
+          <Route path="notas" element={<Notas />} />
           <Route path="registro" element={<Registros />} />
+          <Route path="beneficios" element={<Beneficios />} />
           <Route path="estudiantes" element={<Estudiantes />} />
         </Route>
       </Route>

@@ -58,7 +58,7 @@ function TarjetaAula({ aula }) {
           <dd className="font-semibold tabular-nums">{aula.promedio != null ? uno(aula.promedio) : 'Sin datos'}</dd>
         </div>
         <div className="rounded-xl bg-superficie-2 px-3 py-2">
-          <dt className="text-xs text-texto-suave">Por registrar</dt>
+          <dt className="text-xs text-texto-suave">Hábitos por registrar</dt>
           <dd className="font-semibold tabular-nums">{pendientes === 0 ? 'Completo' : pendientes}</dd>
         </div>
       </dl>
@@ -97,13 +97,23 @@ export default function Inicio() {
               : `Resumen de ${aulas.length === 1 ? 'tu aula' : 'tus aulas'} en ${mes}.`}
           </p>
         </div>
-        {!esDirector && conPendientes && (
-          <Link
-            to={`/aulas/${conPendientes.id}/registro?periodo=${periodo.id}`}
-            className="inline-flex min-h-11 items-center rounded-full bg-acento px-6 text-sm font-semibold text-acento-texto hover:bg-acento-hover"
-          >
-            Completar registro de {mes.split(' ')[0]}
-          </Link>
+        {!esDirector && aulas.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {conPendientes && (
+              <Link
+                to={`/aulas/${conPendientes.id}/registro?periodo=${periodo.id}`}
+                className="inline-flex min-h-11 items-center rounded-full bg-superficie px-5 text-sm font-semibold text-acento-suave-texto hover:bg-superficie-2"
+              >
+                Registrar hábitos de {mes.split(' ')[0]}
+              </Link>
+            )}
+            <Link
+              to={`/aulas/${aulas[0].id}/beneficios?periodo=${periodo.id}`}
+              className="inline-flex min-h-11 items-center rounded-full bg-acento px-5 text-sm font-semibold text-acento-texto hover:bg-acento-hover"
+            >
+              Revisar beneficios
+            </Link>
+          </div>
         )}
       </section>
 
@@ -111,7 +121,7 @@ export default function Inicio() {
         <Indicador Icono={IconoEstudiantes} etiqueta="Estudiantes" valor={totalEst} detalle={`${aulas.length} ${aulas.length === 1 ? 'aula' : 'aulas'}`} />
         <Indicador
           Icono={IconoRegistro}
-          etiqueta={`Registro de ${mes.split(' ')[0]}`}
+          etiqueta={`Hábitos de ${mes.split(' ')[0]}`}
           valor={`${registrados} de ${totalEst}`}
           detalle={totalEst - registrados ? `${totalEst - registrados} pendientes` : 'Completo'}
         />

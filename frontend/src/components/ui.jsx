@@ -10,6 +10,25 @@ export const nombreMesTitulo = (p) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 export const nombreNivel = (n) => (n === 'PRIMARIA' ? 'Primaria' : 'Secundaria');
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
+/** "2026-11-06" → "6 nov" */
+export const fechaCorta = (iso) => {
+  if (!iso) return '';
+  const [, m, d] = iso.split('-').map(Number);
+  return `${d} ${MESES_CORTOS[m - 1]}`;
+};
+/** Nombres largos de cursos abreviados para tablas */
+export const cursoCorto = (nombre) =>
+  ({
+    'Desarrollo Personal, Ciudadanía y Cívica': 'DPCC',
+    'Educación para el Trabajo': 'EPT',
+    'Ciencia y Tecnología': 'Ciencia',
+    'Ciencias Sociales': 'Sociales',
+    'Educación Física': 'Ed. Física',
+    'Personal Social': 'Personal Social',
+    'Arte y Cultura': 'Arte',
+  })[nombre] ?? nombre;
+
 /** Número con un decimal y coma decimal: 16,0 */
 export const uno = (n) => Number(n).toFixed(1).replace('.', ',');
 export const iniciales = (nombre = '') =>

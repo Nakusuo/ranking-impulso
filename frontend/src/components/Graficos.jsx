@@ -155,3 +155,83 @@ export function ColumnasImpulso({ meses, periodoActual, alElegir }) {
     </div>
   );
 }
+
+/**
+ * Columnas del promedio personal por mes (0 a 20) con una línea en 13.
+ * El color de cada columna es la zona de ese mes; la leyenda lo explica.
+ */
+export function ColumnasPromedio({ meses, periodoActual, alElegir }) {
+  const [hover, setHover] = useState(null);
+  const datos = meses.filter((m) => m.promedio != null);
+  if (datos.length === 0) return <p className="text-sm text-texto-suave">Aún no hay meses evaluados.</p>;
+  const tope = 20;
+  const detalle = datos.find((d) => d.periodoId === hover) || datos.find((d) => d.periodoId === periodoActual) || datos.at(-1);
+  const zonasPresentes = ORDEN_ZONAS.filter((z) => datos.some((d) => d.zona === z));
+
+  return (
+    <div>
+      <div className="relative">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-44" aria-hidden>
+          {[0, 10, 20].map((l) => (
+            <div key={l} className="absolute inset-x-0 flex items-center gap-2" style={{ bottom: `${(l / tope) * 100}%` }}>
+              <span className="w-8 text-right text-[11px] tabular-nums text-texto-suave">{l}</span>
+              <span className={`h-px flex-1 ${l === 0 ? 'bg-borde' : 'bg-borde/60'}`} />
+            </div>
+          ))}
+          <div className="absolute inset-x-0 flex items-center gap-2" style={{ bottom: `${(13 / tope) * 100}%` }}>
+            <span className="w-8 text-right text-[11px] font-bold tabular-nums text-texto">13</span>
+            <span className="h-0 flex-1 border-t-2 border-dashed border-texto/40" />
+          </div>
+        </div>
+        <ol className="relative ml-10 flex h-44 items-end gap-1.5 sm:gap-3">
+          {datos.map((d) => (
+            <li key={d.periodoId} className="relative flex h-full flex-1 items-end justify-center">
+              <button
+                type="button"
+                onClick={() => alElegir?.(d.periodoId)}
+                onMouseEnter={() => setHover(d.periodoId)}
+                onMouseLeave={() => setHover(null)}
+                onFocus={() => setHover(d.periodoId)}
+                onBlur={() => setHover(null)}
+                aria-label={`${MESES_LARGOS[d.mes - 1]}: promedio ${uno(d.promedio)}, zona ${ZONAS[d.zona].nombre}`}
+                className="flex h-full w-full max-w-9 items-end"
+              >
+                <span
+                  className={`block w-full rounded-t-[4px] ${ZONAS[d.zona].punto} ${
+                    d.periodoId === periodoActual ? 'ring-2 ring-texto ring-offset-2 ring-offset-superficie' : ''
+                  }`}
+                  style={{ height: `${(d.promedio / tope) * 100}%` }}
+                />
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <ol className="ml-10 mt-2 flex gap-1.5 sm:gap-3" aria-hidden>
+        {datos.map((d) => (
+          <li key={d.periodoId} className={`flex-1 text-center text-[11px] ${d.periodoId === periodoActual ? 'font-bold text-texto' : 'text-texto-suave'}`}>
+            {MESES_CORTOS[d.mes - 1]}
+          </li>
+        ))}
+      </ol>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p aria-live="polite" className="text-sm">
+          <span className="font-semibold capitalize">{MESES_LARGOS[detalle.mes - 1]}:</span> promedio {uno(detalle.promedio)}, Zona{' '}
+          {ZONAS[detalle.zona].nombre}
+        </p>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-texto-suave">
+          {zonasPresentes.map((z) => (
+            <li key={z} className="flex items-center gap-1.5">
+              <span className={`size-2.5 rounded-full ${ZONAS[z].punto}`} aria-hidden />
+              {ZONAS[z].nombre}
+            </li>
+          ))}
+          <li className="flex items-center gap-1.5">
+            <span className="w-4 border-t-2 border-dashed border-texto/40" aria-hidden />
+            Meta: más de 13
+          </li>
+        </ul>
+      </div>
+    </div>
+  );
+}

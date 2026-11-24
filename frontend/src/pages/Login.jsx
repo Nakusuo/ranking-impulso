@@ -4,9 +4,12 @@ import { useAuth } from '../auth.jsx';
 import { Boton, Campo } from '../components/ui.jsx';
 
 const CUENTAS_DEMO = [
-  { email: 'tutor.secundaria@impulso.edu.pe', rol: 'Tutora de 3.° B, secundaria' },
-  { email: 'tutor.primaria@impulso.edu.pe', rol: 'Tutor de 5.° A, primaria' },
-  { email: 'director@impulso.edu.pe', rol: 'Directora, ve todas las aulas' },
+  { email: 'tutor.secundaria@impulso.edu.pe', rol: 'Tutora', detalle: '3.° B secundaria' },
+  { email: 'docente.matematica@impulso.edu.pe', rol: 'Profesor', detalle: 'Matemática, secundaria' },
+  { email: 'estudiante.secundaria@impulso.edu.pe', rol: 'Estudiante', detalle: '3.° B, Zona Impulso' },
+  { email: 'tutor.primaria@impulso.edu.pe', rol: 'Tutor', detalle: '5.° A primaria' },
+  { email: 'estudiante.primaria@impulso.edu.pe', rol: 'Estudiante', detalle: '5.° A, Zona Destacada' },
+  { email: 'director@impulso.edu.pe', rol: 'Directora', detalle: 'Todo el colegio' },
 ];
 const mostrarDemo = import.meta.env.VITE_MOSTRAR_CUENTAS_DEMO !== 'false';
 
@@ -72,7 +75,7 @@ export default function Login() {
             <span className="text-lg font-bold">Ranking Impulso</span>
           </div>
           <h1 className="text-2xl font-bold">Iniciar sesión</h1>
-          <p className="mt-1 text-sm text-texto-suave">Acceso para tutores y dirección</p>
+          <p className="mt-1 text-sm text-texto-suave">Portal de notas para estudiantes, profesores, tutores y dirección</p>
 
           <form onSubmit={enviar} noValidate className="mt-6">
             {(error || aviso) && (
@@ -108,7 +111,7 @@ export default function Login() {
             <div className="mt-8 border-t border-borde pt-6 text-sm">
               <p className="font-semibold">Cuentas de prueba</p>
               <p className="text-texto-suave">Toca una para llenar el formulario. Contraseña: Impulso2026</p>
-              <ul className="mt-3 space-y-1">
+              <ul className="mt-3 grid gap-1 sm:grid-cols-2">
                 {CUENTAS_DEMO.map((c) => (
                   <li key={c.email}>
                     <button
@@ -117,10 +120,11 @@ export default function Login() {
                         setEmail(c.email);
                         setPassword('Impulso2026');
                       }}
+                      title={c.email}
                       className="w-full rounded-xl px-3 py-2 text-left hover:bg-superficie-2"
                     >
-                      <span className="block font-medium">{c.email}</span>
-                      <span className="block text-xs text-texto-suave">{c.rol}</span>
+                      <span className="block font-semibold">{c.rol}</span>
+                      <span className="block text-xs text-texto-suave">{c.detalle}</span>
                     </button>
                   </li>
                 ))}

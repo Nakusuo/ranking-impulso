@@ -43,10 +43,14 @@ router.get('/pruebas', async (req, res) => {
       GROUP BY p.id ORDER BY p.semana`,
     [aulaId, cursoId, periodoId],
   );
-  const { rows: est } = await query('SELECT count(*)::int AS n FROM estudiantes WHERE aula_id = $1', [aulaId]);
+  const { rows: estudiantes } = await query(
+    'SELECT id, nombres, apellidos, codigo FROM estudiantes WHERE aula_id = $1 ORDER BY apellidos, nombres',
+    [aulaId],
+  );
   res.json({
     info: { ...info, puedeEditar: info.docente_id === req.usuario.id || req.usuario.rol === 'DIRECTOR' },
-    totalEstudiantes: est[0].n,
+    totalEstudiantes: estudiantes.length,
+    estudiantes,
     pruebas: rows,
   });
 });
