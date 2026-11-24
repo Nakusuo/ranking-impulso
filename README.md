@@ -8,9 +8,9 @@ Este repositorio contiene el **flujo principal** del sistema: el tutor inicia se
 
 | Parte | URL |
 |---|---|
-| Front-end (Vercel) | _pendiente_ |
-| API (Vercel) | _pendiente_ |
-| Salud de la API | _pendiente_/api/health |
+| Front-end (Vercel) | https://ranking-impulso-web.vercel.app |
+| API (Vercel) | https://ranking-impulso-api.vercel.app |
+| Salud de la API | https://ranking-impulso-api.vercel.app/api/health |
 
 Cuentas de prueba (contraseña `Impulso2026`):
 
@@ -62,6 +62,14 @@ ranking-impulso/
 ├── docs/PLAN.md                plan, alcance y diseño técnico
 └── docker-compose.yml          PostgreSQL para desarrollo local
 ```
+
+## Despliegue
+
+- **Base de datos:** Neon (PostgreSQL), creada desde la integración de Vercel. Vercel entrega `DATABASE_URL` a la API.
+- **API:** proyecto `ranking-impulso-api` en Vercel, carpeta `backend/`. Variables: `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `NODE_ENV`, `CORS_ORIGIN`.
+- **Front:** proyecto `ranking-impulso-web` en Vercel, carpeta `frontend/`. Variables: `VITE_API_URL`, `VITE_MOSTRAR_CUENTAS_DEMO`.
+- **Logs:** pestaña Logs del proyecto de la API en Vercel, o `npx vercel logs --environment production` desde `backend/`.
+- **Cargar datos en Neon:** `DATABASE_URL="<url de Neon>" node db/setup.js` (borra y recrea las tablas).
 
 ## Instalación local
 
