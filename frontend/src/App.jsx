@@ -21,7 +21,7 @@ function Marco() {
           <div className="flex items-center gap-3">
             <div className="hidden text-right text-sm leading-tight sm:block">
               <p className="font-semibold">{usuario.nombre}</p>
-              <p className="text-texto-suave">{usuario.rol === 'DIRECTOR' ? 'Director(a)' : 'Tutor(a) de aula'}</p>
+              <p className="text-texto-suave">{usuario.rol === 'DIRECTOR' ? 'Dirección' : 'Tutoría de aula'}</p>
             </div>
             <Boton variante="secundario" onClick={cerrarSesion}>
               Cerrar sesión

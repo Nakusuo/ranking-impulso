@@ -10,7 +10,8 @@ const FILTROS = [
 ];
 
 const pct = (n) => `${Math.round(n * 100)} %`;
-const formatoMejora = (m) => (m == null ? 'Sin dato' : m > 0 ? `+${m}` : String(m));
+const uno = (n) => Number(n).toFixed(1).replace('.', ',');
+const formatoMejora = (m) => (m == null ? 'Sin dato' : m > 0 ? `+${uno(m)}` : uno(m));
 
 function Distribucion({ resumen, total }) {
   const partes = ['DESTACADA', 'AVANCE', 'IMPULSO'].filter((z) => resumen[z] > 0);
@@ -76,7 +77,7 @@ function Componentes({ e, pesos }) {
             <span className="text-texto-suave">
               {nombre} ({pct(peso)})
             </span>
-            <span className="font-semibold tabular-nums">{valor}</span>
+            <span className="font-semibold tabular-nums">{uno(valor)}</span>
           </div>
           <div className="mt-1 h-1.5 rounded-full bg-superficie-2">
             <div className="h-full rounded-full bg-acento" style={{ width: `${valor}%` }} />
@@ -84,8 +85,8 @@ function Componentes({ e, pesos }) {
         </div>
       ))}
       <p className="text-xs text-texto-suave sm:col-span-2 lg:col-span-4">
-        Promedio del mes {e.promedio}
-        {e.promedioAnterior != null && `, mes anterior ${e.promedioAnterior} (${formatoMejora(e.mejora)})`}.
+        Promedio del mes {uno(e.promedio)}
+        {e.promedioAnterior != null && `, mes anterior ${uno(e.promedioAnterior)} (${formatoMejora(e.mejora)})`}.
       </p>
     </div>
   );
@@ -191,11 +192,11 @@ export default function Ranking() {
                               </span>
                             )}
                           </td>
-                          <td className="hidden px-3 py-3 text-right tabular-nums sm:table-cell">{e.promedio}</td>
+                          <td className="hidden px-3 py-3 text-right tabular-nums sm:table-cell">{uno(e.promedio)}</td>
                           <td className="hidden px-3 py-3 text-right tabular-nums text-texto-suave md:table-cell">
                             {formatoMejora(e.mejora)}
                           </td>
-                          <td className="px-2 py-3 text-right font-semibold tabular-nums sm:px-3">{e.indice}</td>
+                          <td className="px-2 py-3 text-right font-semibold tabular-nums sm:px-3">{uno(e.indice)}</td>
                           <td className="py-3 pl-2 pr-3 sm:px-3">
                             <EtiquetaZona zona={e.zona} />
                           </td>
@@ -230,7 +231,7 @@ export default function Ranking() {
               descripcion="Mayor índice con promedio mayor a 13. Reciben reconocimiento y rol de mentor."
               items={top5}
               vacio="Nadie cumple los requisitos este mes."
-              render={(e) => <span className="font-semibold tabular-nums">{e.indice}</span>}
+              render={(e) => <span className="font-semibold tabular-nums">{uno(e.indice)}</span>}
             />
             <ListaLateral
               titulo="Top mejora"
@@ -241,7 +242,7 @@ export default function Ranking() {
               }
               items={topMejora}
               vacio="Sin datos del mes anterior para comparar."
-              render={(e) => <span className="font-semibold tabular-nums text-acento">+{e.mejora}</span>}
+              render={(e) => <span className="font-semibold tabular-nums text-acento">{formatoMejora(e.mejora)}</span>}
             />
           </aside>
         </div>

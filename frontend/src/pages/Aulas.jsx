@@ -2,9 +2,29 @@ import { Link } from 'react-router';
 import { useAuth } from '../auth.jsx';
 import { CajaError, Cargando, nombreNivel, useApi } from '../components/ui.jsx';
 
+function TarjetaAula({ aula, mostrarNivel }) {
+  return (
+    <Link
+      to={`/aulas/${aula.id}/ranking`}
+      className="block rounded-xl border border-borde bg-superficie p-5 transition-colors hover:border-acento"
+    >
+      <p className="text-xl font-bold">
+        {aula.nombre}
+        {mostrarNivel && (
+          <span className="text-base font-medium text-texto-suave"> {nombreNivel(aula.nivel).toLowerCase()}</span>
+        )}
+      </p>
+      <p className="mt-3 text-sm text-texto-suave">{aula.total_estudiantes} estudiantes</p>
+      <p className="text-sm text-texto-suave">Tutoría: {aula.tutor}</p>
+      <p className="mt-4 text-sm font-semibold text-acento">Ver ranking</p>
+    </Link>
+  );
+}
+
 export default function Aulas() {
   const { usuario } = useAuth();
   const { datos: aulas, error, cargando, recargar } = useApi('/aulas');
+  const niveles = ['PRIMARIA', 'SECUNDARIA'].filter((n) => aulas?.some((a) => a.nivel === n));
 
   return (
     <div>
@@ -15,25 +35,20 @@ export default function Aulas() {
         {cargando && <Cargando texto="Cargando aulas" />}
         {error && <CajaError error={error} alReintentar={recargar} />}
         {aulas?.length === 0 && <p className="text-texto-suave">No tienes aulas asignadas.</p>}
-        {aulas?.length > 0 && (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {aulas.map((a) => (
-              <li key={a.id}>
-                <Link
-                  to={`/aulas/${a.id}/ranking`}
-                  className="block rounded-xl border border-borde bg-superficie p-5 transition-colors hover:border-acento"
-                >
-                  <p className="text-sm text-texto-suave">{nombreNivel(a.nivel)}</p>
-                  <p className="mt-1 text-xl font-bold">{a.nombre}</p>
-                  <p className="mt-3 text-sm text-texto-suave">
-                    {a.total_estudiantes} estudiantes, tutor(a) {a.tutor}
-                  </p>
-                  <p className="mt-4 text-sm font-semibold text-acento">Ver ranking</p>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        {niveles.map((nivel) => (
+          <section key={nivel} className="mb-8">
+            {niveles.length > 1 && <h2 className="mb-3 text-lg font-semibold">{nombreNivel(nivel)}</h2>}
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {aulas
+                .filter((a) => a.nivel === nivel)
+                .map((a) => (
+                  <li key={a.id}>
+                    <TarjetaAula aula={a} mostrarNivel={niveles.length === 1} />
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </div>
   );

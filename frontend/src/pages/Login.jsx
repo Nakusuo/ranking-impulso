@@ -6,12 +6,12 @@ import { Boton, Campo } from '../components/ui.jsx';
 const CUENTAS_DEMO = [
   { email: 'tutor.secundaria@impulso.edu.pe', rol: 'Tutora de 3.° B, secundaria' },
   { email: 'tutor.primaria@impulso.edu.pe', rol: 'Tutor de 5.° A, primaria' },
-  { email: 'director@impulso.edu.pe', rol: 'Director(a), ve todas las aulas' },
+  { email: 'director@impulso.edu.pe', rol: 'Directora, ve todas las aulas' },
 ];
 const mostrarDemo = import.meta.env.VITE_MOSTRAR_CUENTAS_DEMO !== 'false';
 
 export default function Login() {
-  const { usuario, iniciarSesion, aviso } = useAuth();
+  const { usuario, iniciarSesion, aviso, cierreManual } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -19,7 +19,9 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [enviando, setEnviando] = useState(false);
 
-  if (usuario) return <Navigate to={location.state?.desde || '/'} replace />;
+  // Vuelve a la página pedida (ej. tras vencer la sesión); si cerró sesión a mano, va al inicio.
+  const destino = (!cierreManual && location.state?.desde) || '/';
+  if (usuario) return <Navigate to={destino} replace />;
 
   const enviar = async (e) => {
     e.preventDefault();
@@ -31,7 +33,7 @@ export default function Login() {
     setEnviando(true);
     try {
       await iniciarSesion(email.trim(), password);
-      navigate(location.state?.desde || '/', { replace: true });
+      navigate(destino, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -46,7 +48,7 @@ export default function Login() {
           <img src="/icono.svg" alt="" className="size-10" />
           <div>
             <h1 className="text-2xl font-bold">Ranking Impulso</h1>
-            <p className="text-sm text-texto-suave">El ranking que decide qué apoyo necesita cada estudiante.</p>
+            <p className="text-sm text-texto-suave">Acceso para tutores y dirección</p>
           </div>
         </div>
 

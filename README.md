@@ -9,7 +9,7 @@ Este repositorio contiene el **flujo principal** del sistema: el tutor inicia se
 | Parte | URL |
 |---|---|
 | Front-end (Vercel) | _pendiente_ |
-| API (Render) | _pendiente_ |
+| API (Vercel) | _pendiente_ |
 | Salud de la API | _pendiente_/api/health |
 
 Cuentas de prueba (contraseña `Impulso2026`):
@@ -18,7 +18,9 @@ Cuentas de prueba (contraseña `Impulso2026`):
 |---|---|
 | tutor.secundaria@impulso.edu.pe | Tutora del aula 3.° B (secundaria) |
 | tutor.primaria@impulso.edu.pe | Tutor del aula 5.° A (primaria) |
-| director@impulso.edu.pe | Director, ve todas las aulas |
+| director@impulso.edu.pe | Directora, ve las 13 aulas |
+
+Datos de prueba: 13 aulas, 332 estudiantes ficticios y registros de marzo a noviembre de 2026. En noviembre quedan 2 estudiantes pendientes por aula para registrarlos durante la demo.
 
 ## Tecnologías
 
@@ -28,13 +30,14 @@ Cuentas de prueba (contraseña `Impulso2026`):
 | Back-end | Node.js, Express 5, Zod (validación), JSON Web Token, bcrypt |
 | Base de datos | PostgreSQL (driver `pg`, SQL sin ORM) |
 | Logs | pino y pino-http (una línea por petición, con id de petición y usuario) |
-| Despliegue | Vercel (front), Render (API), Neon (PostgreSQL), UptimeRobot (monitoreo) |
+| Despliegue | Vercel (front y API, dos proyectos), Neon (PostgreSQL), logs de Vercel (monitoreo) |
 
 ## Estructura
 
 ```
 ranking-impulso/
 ├── backend/
+│   ├── api/index.js            entrada de la API en Vercel
 │   ├── db/
 │   │   ├── schema.sql          tablas del núcleo
 │   │   └── setup.js            crea las tablas y carga datos de prueba
@@ -57,8 +60,7 @@ ranking-impulso/
 │       ├── components/ui.jsx   botones, campos, modales, avisos
 │       └── pages/              Login, Aulas, Ranking, Registros, Estudiantes
 ├── docs/PLAN.md                plan, alcance y diseño técnico
-├── docker-compose.yml          PostgreSQL para desarrollo local
-└── render.yaml                 configuración de Render
+└── docker-compose.yml          PostgreSQL para desarrollo local
 ```
 
 ## Instalación local

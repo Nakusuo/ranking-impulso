@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/public-sans';
 
-/* Paleta: una sola familia (verde azulado) con un acento. */
+/* Paleta: solo modo claro, una familia (verde azulado) con un acento. */
 :root {
   --fondo: #f5f7f5;
   --superficie: #ffffff;
@@ -19,24 +19,6 @@
   --foco: #0f6b52;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fondo: #0e1311;
-    --superficie: #151c19;
-    --superficie-2: #1c2521;
-    --borde: #2b3732;
-    --texto: #e6ece9;
-    --texto-suave: #a3b1aa;
-    --acento: #5ec6a1;
-    --acento-hover: #7fd4b5;
-    --acento-texto: #052219;
-    --acento-suave: #163a2e;
-    --acento-suave-texto: #aee8d2;
-    --peligro: #f28c74;
-    --peligro-suave: #3a1d17;
-    --foco: #5ec6a1;
-  }
-}
 
 @theme inline {
   --font-sans: 'Public Sans Variable', system-ui, sans-serif;
@@ -56,6 +38,7 @@
 }
 
 html {
+  color-scheme: light;
   background: var(--fondo);
   color: var(--texto);
   -webkit-font-smoothing: antialiased;

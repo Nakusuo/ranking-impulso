@@ -9,13 +9,15 @@ export function AuthProvider({ children }) {
   const [usuario, setUsuario] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [aviso, setAviso] = useState(null); // mensaje para mostrar en el login (ej. sesión vencida)
+  const [cierreManual, setCierreManual] = useState(false); // cerró sesión con el botón
   const temporizador = useRef(null);
 
-  const cerrarSesion = useCallback((mensaje = null) => {
+  const cerrarSesion = useCallback((mensaje = null, manual = false) => {
     clearTimeout(temporizador.current);
     usarToken(null);
     setUsuario(null);
     setAviso(mensaje);
+    setCierreManual(manual);
   }, []);
 
   // Cierra la sesión sola cuando el token vence
@@ -63,7 +65,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ usuario, cargando, aviso, iniciarSesion, cerrarSesion: () => cerrarSesion() }}>
+    <AuthContext.Provider value={{ usuario, cargando, aviso, cierreManual, iniciarSesion, cerrarSesion: () => cerrarSesion(null, true) }}>
       {children}
     </AuthContext.Provider>
   );

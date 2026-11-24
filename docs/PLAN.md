@@ -96,15 +96,15 @@ El manual propone Next.js + NestJS para la versión a escala real. Para el núcl
 
 | Capa | Herramienta | Dónde se despliega (gratis) |
 |---|---|---|
-| Front-end | React + Vite + Tailwind CSS + React Router | Vercel |
-| Back-end | Node.js + Express (API REST) | Render |
+| Front-end | React + Vite + Tailwind CSS + React Router | Vercel (proyecto 1) |
+| Back-end | Node.js + Express (API REST) | Vercel (proyecto 2, como función serverless) |
 | Base de datos | PostgreSQL con el driver `pg` y SQL escrito a mano (un archivo `schema.sql` y un script de datos de prueba). Sin ORM: menos piezas y más fácil de explicar | Neon (en local: Docker) |
 | Seguridad | JWT (`jsonwebtoken`) + contraseñas con `bcrypt` | En la API |
 | Validación | Zod (en la API) | En la API |
-| Logs y monitoreo | `pino-http` (un log por petición) + panel de logs de Render + `/api/health` vigilado por UptimeRobot | Render + UptimeRobot |
+| Logs y monitoreo | `pino-http` (un log por petición) + panel de logs de Vercel + `/api/health` | Vercel |
 | Versiones | Git + GitHub (un solo repositorio con `frontend/`, `backend/` y `docs/`) | GitHub |
 
-Detalle importante: Render gratis "se duerme" tras 15 minutos sin uso y tarda unos 50 segundos en despertar. UptimeRobot lo visita cada 5 minutos y así no se duerme durante la sustentación.
+Se cambió Render por Vercel para la API: así basta con dos cuentas (Vercel y Neon) y la API no "se duerme" como en el plan gratis de Render.
 
 ### Arquitectura del núcleo
 
@@ -112,12 +112,12 @@ Detalle importante: Render gratis "se duerme" tras 15 minutos sin uso y tarda un
 Navegador (React en Vercel)
    │  fetch asíncrono + header "Authorization: Bearer <token>"
    ▼
-API Express (Render)
+API Express (Vercel, función serverless)
    ├─ /api/auth/login  → valida usuario y contraseña, firma el JWT
    ├─ middleware JWT   → revisa el token en cada ruta privada
    ├─ rutas CRUD       → estudiantes, registros
    ├─ servicio índice  → calcula índice, ranking y zonas
-   └─ pino-http        → logs de cada petición (visibles en Render)
+   └─ pino-http        → logs de cada petición (visibles en Vercel)
    │  consultas SQL (pg)
    ▼
 PostgreSQL (Neon)
@@ -220,7 +220,7 @@ Semana 17 es esta semana (avance) y la Semana 18 es la siguiente (sustentación)
 |---|---|---|
 | Etapa 1 | Repo, base de datos local (Docker), `schema.sql`, datos de prueba, API completa (login, CRUD, ranking, logs) y pruebas del cálculo | API funcionando en local |
 | Etapa 2 | Front completo: login, aulas, estudiantes, registro del mes, ranking | Flujo de punta a punta en local |
-| Etapa 3 | Crear cuentas (GitHub, Neon, Render, Vercel, UptimeRobot) y desplegar | URLs en vivo, **listo para la Semana 17** |
+| Etapa 3 | Crear cuentas (Vercel y Neon) y desplegar | URLs en vivo, **listo para la Semana 17** |
 | Semana 17 | Presentación preliminar + correcciones que pida el docente | — |
 | Semana 18 | Informe PDF, README final, commits del equipo, ensayo de la demo | Entrega y sustentación |
 
@@ -257,7 +257,7 @@ Forma de trabajo: una rama por tarea (`feat/login`, `feat/ranking`…), Pull Req
 | 2.1 Flujo principal | Sección 3 |
 | 2.2 Matriz de alcance | Sección 4 |
 | 3.1 a 3.3 Diseño técnico | Secciones 5, 6 y 7 + diagramas |
-| 4.1 a 4.4 Evidencias | Capturas reales del sistema desplegado, logs de Render, enlace al repo |
+| 4.1 a 4.4 Evidencias | Capturas reales del sistema desplegado, logs de Vercel, enlace al repo |
 | 5. Conclusiones y trabajo futuro | Al final, con lo aprendido + módulos M3 a M12 y las fases del manual |
 
 ---
@@ -271,6 +271,8 @@ Forma de trabajo: una rama por tarea (`feat/login`, `feat/ranking`…), Pull Req
 | Stack | React + Vite + Tailwind / Express / PostgreSQL con `pg` (sección 5) |
 | Regla de zonas | Promedio ≤ 13 siempre es Zona Impulso; el Top 5 se elige entre los demás. Se puede ajustar luego |
 | Fórmula de mejora | +1 punto de promedio = +10 en M (sección 7). Se puede ajustar luego |
-| Datos de la demo | 2 aulas (una de primaria y otra de secundaria), 2 meses registrados, para que se vea la mejora |
+| Datos de la demo | 13 aulas (7 de primaria, 6 de secundaria), 332 estudiantes ficticios, marzo a noviembre de 2026; 2 pendientes por aula en noviembre |
+| Despliegue | Front y API en Vercel (dos proyectos), base de datos en Neon |
+| Interfaz | Solo modo claro |
 
 Pendiente: nombres de los integrantes y sus cuentas de GitHub.
