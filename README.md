@@ -1,134 +1,131 @@
 # Ranking Impulso
 
-Plataforma web escolar que usa la posición de cada estudiante en el ranking de su aula para decidir **qué apoyo recibe**, no para castigarlo. Proyecto final del curso Desarrollo Full Stack (UTP).
+Plataforma web escolar que usa la posición de cada estudiante en el ranking de su aula para decidir **qué apoyo recibe**, no para castigarlo. Quienes tienen promedio de 13 o menos entran a la **Zona Impulso** (plan de apoyo); los 5 mejores del aula forman la **Zona Destacada** (reconocimiento y rol de mentor).
 
-Este repositorio contiene el **flujo principal** del sistema: el tutor inicia sesión, registra los datos del mes de su aula (notas, hábitos y convivencia) y el sistema calcula el Índice Impulso, el ranking y la zona de cada estudiante (Destacada, Avance o Impulso). El resto de módulos está descrito en el informe y en [docs/PLAN.md](docs/PLAN.md).
+Proyecto final del curso **Desarrollo Full Stack (100000S71F)**, Universidad Tecnológica del Perú.
 
-## URLs en producción
-
-| Parte | URL |
+| | |
 |---|---|
-| Front-end (Vercel) | https://ranking-impulso-web.vercel.app |
-| API (Vercel) | https://ranking-impulso-api.vercel.app |
-| Salud de la API | https://ranking-impulso-api.vercel.app/api/health |
+| **Aplicación** | https://ranking-impulso-web.vercel.app |
+| **API** | https://ranking-impulso-api.vercel.app |
+| **Estado de la API** | https://ranking-impulso-api.vercel.app/api/health |
 
 Cuentas de prueba (contraseña `Impulso2026`):
 
-| Correo | Rol |
+| Correo | Qué ve |
 |---|---|
-| tutor.secundaria@impulso.edu.pe | Tutora del aula 3.° B (secundaria) |
-| tutor.primaria@impulso.edu.pe | Tutor del aula 5.° A (primaria) |
-| director@impulso.edu.pe | Directora, ve las 13 aulas |
+| `tutor.secundaria@impulso.edu.pe` | Su aula, 3.° B de secundaria |
+| `tutor.primaria@impulso.edu.pe` | Su aula, 5.° A de primaria |
+| `director@impulso.edu.pe` | Las 13 aulas del colegio |
 
-Datos de prueba: 13 aulas, 332 estudiantes ficticios y registros de marzo a noviembre de 2026. En noviembre quedan 2 estudiantes pendientes por aula para registrarlos durante la demo.
+![Ranking de un aula con la distribución por zonas y la evolución mensual](docs/capturas/03-ranking.png)
+
+## Qué hace
+
+Este repositorio contiene el **flujo principal** del sistema, construido de punta a punta:
+
+1. El tutor inicia sesión (JWT) y ve un resumen de su aula.
+2. Registra los datos del mes de cada estudiante: notas por curso, asistencia, puntualidad, tareas, hora de lectura y una rúbrica de convivencia.
+3. El sistema calcula el **Índice Impulso** (0 a 100), ordena el ranking y asigna la zona: Destacada, Avance o Impulso.
+4. El tutor ve el Top 5, el Top de mayor mejora, la distribución por zonas y cómo cambia la Zona Impulso mes a mes.
+5. Puede crear, editar y eliminar estudiantes y registros; el ranking se recalcula al instante.
+
+El resto de la plataforma (planes de apoyo, mentorías, reconocimientos, panel del director, notificaciones) está descrito en el informe y en [docs/PLAN.md](docs/PLAN.md), pero no se programa en este alcance.
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [Plan y alcance](docs/PLAN.md) | Módulos del sistema completo, qué se programa y qué no, cronograma |
+| [Arquitectura](docs/ARQUITECTURA.md) | Diagrama cliente-servidor, flujo de una petición, estructura de carpetas |
+| [API](docs/API.md) | Todos los endpoints con ejemplos de petición y respuesta |
+| [Base de datos](docs/BASE_DE_DATOS.md) | Diagrama entidad-relación, tablas y reglas |
+| [Cálculo del índice](docs/CALCULO_DEL_INDICE.md) | Fórmula, zonas y un ejemplo resuelto paso a paso |
+| [Seguridad](docs/SEGURIDAD.md) | Login con JWT, protección de rutas en front y back, permisos por aula |
+| [Despliegue y monitoreo](docs/DESPLIEGUE.md) | Vercel, Neon, variables de entorno y logs |
+| [Cómo contribuir](docs/CONTRIBUIR.md) | Ramas, commits y Pull Requests para el equipo |
 
 ## Tecnologías
 
 | Capa | Herramientas |
 |---|---|
 | Front-end | React 19, Vite, Tailwind CSS 4, React Router |
-| Back-end | Node.js, Express 5, Zod (validación), JSON Web Token, bcrypt |
+| Back-end | Node.js, Express 5, Zod, JSON Web Token, bcrypt |
 | Base de datos | PostgreSQL (driver `pg`, SQL sin ORM) |
-| Logs | pino y pino-http (una línea por petición, con id de petición y usuario) |
-| Despliegue | Vercel (front y API, dos proyectos), Neon (PostgreSQL), logs de Vercel (monitoreo) |
-
-## Estructura
-
-```
-ranking-impulso/
-├── backend/
-│   ├── api/index.js            entrada de la API en Vercel
-│   ├── db/
-│   │   ├── schema.sql          tablas del núcleo
-│   │   └── setup.js            crea las tablas y carga datos de prueba
-│   ├── src/
-│   │   ├── index.js            arranque del servidor
-│   │   ├── app.js              Express: middlewares y rutas
-│   │   ├── config.js           variables de entorno
-│   │   ├── db.js               conexión a PostgreSQL
-│   │   ├── logger.js           logs de cada petición
-│   │   ├── errors.js           respuestas de error en JSON
-│   │   ├── validacion.js       reglas de los datos (Zod)
-│   │   ├── middleware/auth.js  firma y verificación del JWT, permisos por aula
-│   │   ├── routes/             auth, aulas (incluye ranking), estudiantes, registros
-│   │   └── services/indice.js  cálculo del índice, ranking y zonas
-│   └── test/indice.test.js     pruebas del cálculo
-├── frontend/
-│   └── src/
-│       ├── api.js              cliente HTTP con el token
-│       ├── auth.jsx            sesión, ruta privada y cierre por vencimiento
-│       ├── components/ui.jsx   botones, campos, modales, avisos
-│       └── pages/              Login, Aulas, Ranking, Registros, Estudiantes
-├── docs/PLAN.md                plan, alcance y diseño técnico
-└── docker-compose.yml          PostgreSQL para desarrollo local
-```
-
-## Despliegue
-
-- **Base de datos:** Neon (PostgreSQL), creada desde la integración de Vercel. Vercel entrega `DATABASE_URL` a la API.
-- **API:** proyecto `ranking-impulso-api` en Vercel, carpeta `backend/`. Variables: `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `NODE_ENV`, `CORS_ORIGIN`.
-- **Front:** proyecto `ranking-impulso-web` en Vercel, carpeta `frontend/`. Variables: `VITE_API_URL`, `VITE_MOSTRAR_CUENTAS_DEMO`.
-- **Logs:** pestaña Logs del proyecto de la API en Vercel, o `npx vercel logs --environment production` desde `backend/`.
-- **Cargar datos en Neon:** `DATABASE_URL="<url de Neon>" node db/setup.js` (borra y recrea las tablas).
+| Logs | pino y pino-http |
+| Despliegue | Vercel (front y API), Neon (PostgreSQL) |
+| Pruebas | `node:test` para el cálculo del índice |
 
 ## Instalación local
 
 Requisitos: Node.js 20 o superior y Docker.
 
 ```bash
-# 1. Base de datos
+git clone https://github.com/Nakusuo/ranking-impulso.git
+cd ranking-impulso
+
+# 1. Base de datos PostgreSQL en Docker (puerto 5433)
 docker compose up -d
 
-# 2. API (puerto 4000)
+# 2. API en http://localhost:4000
 cd backend
-cp .env.example .env        # cambia JWT_SECRET por una clave larga
+cp .env.example .env          # cambia JWT_SECRET por una clave larga
 npm install
-npm run db:setup            # crea tablas y datos de prueba
+npm run db:setup              # crea las tablas y carga los datos de prueba
 npm run dev
 
-# 3. Front (puerto 5174), en otra terminal
+# 3. Front en http://localhost:5174 (en otra terminal)
 cd frontend
 cp .env.example .env
 npm install
 npm run dev
 ```
 
-Abrir http://localhost:5174. Las pruebas del cálculo se ejecutan con `npm test` dentro de `backend/`.
+Comandos útiles:
 
-## Endpoints
-
-Todas las rutas, salvo `login` y `health`, exigen el header `Authorization: Bearer <token>`. Un tutor solo puede ver y modificar sus propias aulas.
-
-| Método | Ruta | Descripción |
+| Dónde | Comando | Qué hace |
 |---|---|---|
-| POST | `/api/auth/login` | Inicia sesión y devuelve el token JWT |
-| GET | `/api/auth/me` | Usuario dueño del token |
-| GET | `/api/health` | Estado de la API y la base de datos |
-| GET | `/api/aulas` | Aulas del usuario |
-| GET | `/api/aulas/:id` | Datos de un aula |
-| GET | `/api/aulas/:id/estudiantes` | Estudiantes del aula |
-| GET | `/api/aulas/:id/registros?periodo=` | Estudiantes con su registro del mes |
-| GET | `/api/aulas/:id/ranking?periodo=` | Índice, puesto y zona, Top 5 y Top mejora |
-| GET | `/api/estudiantes/:id` | Un estudiante |
-| POST | `/api/estudiantes` | Crear estudiante |
-| PUT | `/api/estudiantes/:id` | Editar estudiante |
-| DELETE | `/api/estudiantes/:id` | Eliminar estudiante y sus registros |
-| GET | `/api/registros/:id` | Un registro mensual con sus notas |
-| POST | `/api/registros` | Crear el registro del mes de un estudiante |
-| PUT | `/api/registros/:id` | Corregir un registro |
-| DELETE | `/api/registros/:id` | Eliminar un registro |
-| GET | `/api/cursos?nivel=` | Cursos de primaria o secundaria |
-| GET | `/api/periodos` | Meses disponibles |
+| `backend/` | `npm run dev` | API con recarga automática |
+| `backend/` | `npm test` | Pruebas del cálculo del índice |
+| `backend/` | `npm run db:setup` | Borra y recrea las tablas con datos de prueba |
+| `frontend/` | `npm run dev` | Front con recarga automática |
+| `frontend/` | `npm run build` | Versión de producción en `dist/` |
 
-## Cómo se calcula el índice
+## Estructura
 
-Cada componente va de 0 a 100:
+```
+ranking-impulso/
+├── backend/                  API REST (Express)
+│   ├── api/index.js          entrada para Vercel (función serverless)
+│   ├── db/schema.sql         tablas del núcleo
+│   ├── db/setup.js           crea las tablas y genera datos de prueba
+│   ├── src/                  app, rutas, seguridad, cálculo del índice
+│   └── test/                 pruebas automáticas
+├── frontend/                 aplicación web (React)
+│   ├── public/               icono y captura del login
+│   └── src/                  páginas, componentes y cliente de la API
+├── docs/                     documentación y capturas
+└── docker-compose.yml        PostgreSQL para desarrollo
+```
 
-- **Rendimiento**: promedio de notas del mes sobre 20; los cursos priorizados valen doble.
-- **Mejora**: 50 + 10 por cada punto que subió el promedio respecto al mes anterior (entre 0 y 100).
-- **Hábitos**: promedio de asistencia, puntualidad, tareas y hora de lectura.
-- **Convivencia**: rúbrica de participación, respeto y trabajo en equipo (1 a 4).
+El detalle de cada carpeta está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
-Secundaria: `0.40 R + 0.30 M + 0.20 H + 0.10 C`. Primaria: `0.35 R + 0.30 M + 0.20 H + 0.15 C`.
+## Capturas
 
-Zonas: promedio de 13 o menos es **Zona Impulso**; de los demás, los 5 con mayor índice son **Zona Destacada**; el resto, **Zona Avance**.
+| Inicio del tutor | Registro del mes |
+|---|---|
+| ![Inicio](docs/capturas/02-inicio.png) | ![Registro del mes](docs/capturas/05-registro.png) |
+| **Validación del formulario** | **Vista de la directora** |
+| ![Formulario con errores](docs/capturas/06-formulario-validacion.png) | ![Directora](docs/capturas/08-directora.png) |
+| **Login** | **Celular** |
+| ![Login](docs/capturas/01-login.png) | <img src="docs/capturas/09-celular-ranking.png" alt="Ranking en celular" width="260"> |
+
+## Datos de prueba
+
+Todos los nombres son ficticios. `npm run db:setup` genera siempre los mismos datos:
+
+- 13 aulas (7 de primaria y 6 de secundaria), cada una con su tutor.
+- 332 estudiantes, entre 22 y 29 por aula.
+- Registros de marzo a noviembre de 2026 con los cursos de cada nivel.
+- Cada estudiante tiene su nivel, cursos fuertes y débiles y una tendencia; quienes reciben apoyo tienden a mejorar, por eso la Zona Impulso baja de 29,5 % en marzo a cerca de 23 % en noviembre.
+- En noviembre quedan 2 estudiantes por aula sin registrar, para hacerlo en vivo durante la demostración.

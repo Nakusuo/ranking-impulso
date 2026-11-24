@@ -45,6 +45,13 @@ function validar(v, cursos) {
   return { errores, notas };
 }
 
+/** Lleva el cursor al primer campo con error, en el orden del formulario. */
+function enfocarPrimerError(errs) {
+  const orden = [...document.querySelectorAll('dialog[open] input')].map((el) => el.id);
+  const primero = orden.find((id) => errs[id]) ?? (errs.notas ? orden[0] : null);
+  if (primero) document.getElementById(primero)?.focus();
+}
+
 export default function RegistroForm({ estudiante, periodo, cursos, alGuardar, alCerrar }) {
   const registro = estudiante.registro;
   const [v, setV] = useState(() => valoresIniciales(registro, cursos));
@@ -63,7 +70,10 @@ export default function RegistroForm({ estudiante, periodo, cursos, alGuardar, a
     const { errores: errs, notas } = validar(v, cursos);
     setErrores(errs);
     setErrorGeneral(null);
-    if (Object.keys(errs).length) return;
+    if (Object.keys(errs).length) {
+      enfocarPrimerError(errs);
+      return;
+    }
 
     const cuerpo = { notas };
     for (const [clave] of [...HABITOS, ...CONVIVENCIA]) cuerpo[clave] = Number(v[clave]);

@@ -1,0 +1,76 @@
+# Seguridad
+
+## Login con JSON Web Token (JWT)
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant F as Front
+    participant A as API
+    participant DB as PostgreSQL
+
+    U->>F: Correo y contraseña
+    F->>A: POST /api/auth/login
+    A->>DB: Busca el usuario por correo
+    DB-->>A: password_hash (bcrypt)
+    A->>A: bcrypt.compare(contraseña, hash)
+    alt Correcto
+        A->>A: jwt.sign({ sub, rol, nombre }, JWT_SECRET, 8 h)
+        A-->>F: 200 { token, usuario }
+        F->>F: Guarda el token y programa el cierre al vencer
+    else Incorrecto
+        A-->>F: 401 "Correo o contraseña incorrectos"
+    end
+
+    Note over F,A: En cada petición privada
+    F->>A: GET /api/aulas<br/>Authorization: Bearer <token>
+    A->>A: requiereAuth: jwt.verify (firma y vencimiento)
+    alt Token válido
+        A-->>F: 200 datos
+    else Falta, es falso o venció
+        A-->>F: 401
+        F->>F: Cierra la sesión y lleva al login
+    end
+```
+
+### En el back-end
+
+- `POST /auth/login` compara la contraseña con **bcrypt**; nunca se guarda ni se compara texto plano.
+- Si falla, el mensaje es el mismo para correo o contraseña incorrectos, para no revelar qué cuentas existen.
+- El token se firma con `JWT_SECRET` (64 caracteres aleatorios, solo en las variables de Vercel) y vence en 8 horas.
+- El middleware `requiereAuth` ([`middleware/auth.js`](../backend/src/middleware/auth.js)) protege **todas** las rutas bajo `/api`, excepto login y health. Verifica la firma y el vencimiento; si el token venció responde "La sesión expiró".
+
+### En el front-end
+
+- `RutaPrivada` ([`auth.jsx`](../frontend/src/auth.jsx)) impide entrar a cualquier pantalla sin sesión y redirige al login, recordando la página pedida.
+- Al abrir la app, el token guardado se valida con `GET /auth/me`; si ya no sirve, se borra.
+- Un temporizador cierra la sesión justo cuando el token vence.
+- Si cualquier petición recibe 401, el cliente ([`api.js`](../frontend/src/api.js)) cierra la sesión y muestra el motivo en el login.
+
+## Permisos por aula
+
+Tener un token válido no basta: un tutor **solo puede ver y modificar sus propias aulas**. La función `obtenerAulaPermitida` se usa en todas las rutas que tocan un aula, un estudiante o un registro:
+
+| Rol | Puede |
+|---|---|
+| `TUTOR` | Solo las aulas donde `aulas.tutor_id` es su id |
+| `DIRECTOR` | Todas las aulas |
+
+Si un tutor pide un aula ajena (por ejemplo, cambiando el número en la URL) la API responde **403 "No tienes acceso a esta aula"**.
+
+## Otras medidas
+
+| Medida | Dónde |
+|---|---|
+| HTTPS en front y API | Vercel |
+| CORS: la API solo acepta peticiones del dominio del front | `CORS_ORIGIN` en `app.js` |
+| Headers de seguridad (helmet) | `app.js` |
+| Validación de toda entrada con Zod | `validacion.js` |
+| Consultas parametrizadas (`$1`, `$2`) contra inyección SQL | todas las rutas |
+| Límite de tamaño del cuerpo (100 KB) | `express.json` |
+| Secretos solo en variables de entorno, nunca en el repositorio | `.gitignore`, Vercel |
+| Errores internos sin detalles técnicos hacia el cliente | `errors.js` |
+
+## Datos personales
+
+Los datos de prueba son ficticios. En un uso real, la información de menores se protege según la **Ley 29733 de Protección de Datos Personales**: acceso por rol, consentimiento de los padres y uso solo con fines pedagógicos. El registro de accesos (`auditoria_accesos`) queda como trabajo futuro.

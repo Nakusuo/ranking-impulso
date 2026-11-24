@@ -194,6 +194,7 @@ Todas las rutas, salvo `login` y `health`, piden el token JWT. El tutor solo pue
 | PUT | `/api/registros/:id` | Corregir un registro |
 | DELETE | `/api/registros/:id` | Borrar un registro |
 | GET | `/api/aulas/:id/ranking?periodo=` | Índice, puesto y zona de cada estudiante + Top 5 + Top mejora + resumen de zonas |
+| GET | `/api/aulas/:id/evolucion` | Por cada mes: evaluados, promedio del aula y cuántos en Zona Impulso |
 | GET | `/api/cursos` | Cursos para armar el formulario |
 
 ---
@@ -202,15 +203,13 @@ Todas las rutas, salvo `login` y `health`, piden el token JWT. El tutor solo pue
 
 | Pantalla | Contenido |
 |---|---|
-| Login | Email y contraseña, mensaje de error claro |
-| Mis aulas | Tarjetas con cada aula del tutor |
-| Estudiantes | Tabla con buscar, agregar, editar y retirar |
-| Registro del mes | Selector de mes, tabla de estudiantes con estado (pendiente o registrado) y formulario por estudiante |
-| Ranking | Tabla ordenada con índice, puesto y zona, Top 5, Top mejora y conteo por zona; filtros por zona |
+| Login | Dos paneles: captura real del sistema y formulario, con cuentas de prueba |
+| Inicio | Saludo, botón para completar el registro del mes, 4 indicadores y una tarjeta por aula |
+| Ranking | Dona de zonas, columnas de Zona Impulso por mes, tabla con índice, puesto y zona, Top 5 y Top mejora |
+| Registro del mes | Avance del registro, filtro de pendientes y formulario por estudiante |
+| Estudiantes | Tabla con búsqueda, agregar, editar y eliminar |
 
-Front protegido: sin token válido redirige al login; si el token vence, cierra la sesión sola. Todo debe verse bien en el celular.
-
----
+Navegación con menú lateral (desplegable en celular). Front protegido: sin token válido redirige al login; si el token vence, cierra la sesión sola. Solo modo claro.
 
 ## 10. Cronograma (modo rápido)
 

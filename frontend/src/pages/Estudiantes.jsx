@@ -22,7 +22,10 @@ function FormEstudiante({ estudiante, aulaId, alGuardar, alCerrar }) {
     if (v.codigo.trim().length < 3) errs.codigo = 'Mínimo 3 caracteres';
     setErrores(errs);
     setErrorGeneral(null);
-    if (Object.keys(errs).length) return;
+    if (Object.keys(errs).length) {
+      document.getElementById(['nombres', 'apellidos', 'codigo'].find((c) => errs[c]))?.focus();
+      return;
+    }
 
     setGuardando(true);
     try {

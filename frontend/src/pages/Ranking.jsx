@@ -41,7 +41,7 @@ function Componentes({ e, pesos }) {
     ['Convivencia', e.componentes.C, pesos.C],
   ];
   return (
-    <div className="grid gap-x-6 gap-y-3 py-1 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-x-8 gap-y-3 py-1 sm:grid-cols-2">
       {filas.map(([nombre, valor, peso]) => (
         <div key={nombre}>
           <div className="flex justify-between text-xs">
@@ -55,7 +55,7 @@ function Componentes({ e, pesos }) {
           </div>
         </div>
       ))}
-      <p className="text-xs text-texto-suave sm:col-span-2 xl:col-span-4">
+      <p className="text-xs text-texto-suave sm:col-span-2">
         Promedio del mes {uno(e.promedio)}
         {e.promedioAnterior != null && `, mes anterior ${uno(e.promedioAnterior)} (${formatoMejora(e.mejora)})`}.
       </p>
