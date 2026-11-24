@@ -1,0 +1,14 @@
+# Base de datos solo para desarrollo local. En la nube se usa Neon.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: impulso
+      POSTGRES_PASSWORD: impulso
+      POSTGRES_DB: ranking_impulso
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

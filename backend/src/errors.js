@@ -1,0 +1,44 @@
+import { ZodError } from 'zod';
+import { logger } from './logger.js';
+
+export class HttpError extends Error {
+  constructor(status, mensaje, detalles) {
+    super(mensaje);
+    this.status = status;
+    this.detalles = detalles;
+  }
+}
+
+export const noEncontrado = (que = 'Recurso') => new HttpError(404, `${que} no encontrado`);
+
+// Convierte cualquier error en una respuesta JSON clara para el front.
+// eslint-disable-next-line no-unused-vars
+export function manejadorErrores(err, req, res, next) {
+  if (err instanceof ZodError) {
+    return res.status(400).json({
+      error: 'Datos inválidos',
+      detalles: err.issues.map((i) => ({ campo: i.path.join('.'), mensaje: i.message })),
+    });
+  }
+  if (err instanceof HttpError) {
+    return res.status(err.status).json({ error: err.message, detalles: err.detalles });
+  }
+  // Errores de PostgreSQL más comunes
+  if (err.code === '23505') {
+    const mensajes = {
+      estudiantes_codigo_key: 'Ya existe un estudiante con ese código',
+      registros_mensuales_estudiante_id_periodo_id_key: 'Este estudiante ya tiene un registro en ese mes',
+      usuarios_email_key: 'Ya existe un usuario con ese correo',
+    };
+    return res.status(409).json({ error: mensajes[err.constraint] || 'Ya existe un registro con esos datos' });
+  }
+  if (err.code === '23503') {
+    return res.status(409).json({ error: 'El dato está relacionado con otro que no existe o que lo usa' });
+  }
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'El cuerpo de la petición no es JSON válido' });
+  }
+
+  (req.log || logger).error({ err }, 'Error no controlado');
+  res.status(500).json({ error: 'Error interno del servidor' });
+}
