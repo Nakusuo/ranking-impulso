@@ -1,0 +1,21 @@
+# Despliegue de la API en Render (Blueprint). El front va en Vercel y la base de datos en Neon.
+services:
+  - type: web
+    name: ranking-impulso-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: DATABASE_URL
+        sync: false # se pega a mano: la URL de conexión de Neon
+      - key: CORS_ORIGIN
+        sync: false # se pega a mano: la URL de Vercel

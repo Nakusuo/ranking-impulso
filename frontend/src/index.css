@@ -1,0 +1,89 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/public-sans';
+
+/* Paleta: una sola familia (verde azulado) con un acento. */
+:root {
+  --fondo: #f5f7f5;
+  --superficie: #ffffff;
+  --superficie-2: #edf1ee;
+  --borde: #d6ddd8;
+  --texto: #16201b;
+  --texto-suave: #4c5a53;
+  --acento: #0f6b52;
+  --acento-hover: #0b5742;
+  --acento-texto: #ffffff;
+  --acento-suave: #dff0e8;
+  --acento-suave-texto: #0a4a39;
+  --peligro: #a8321c;
+  --peligro-suave: #fbe9e5;
+  --foco: #0f6b52;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #0e1311;
+    --superficie: #151c19;
+    --superficie-2: #1c2521;
+    --borde: #2b3732;
+    --texto: #e6ece9;
+    --texto-suave: #a3b1aa;
+    --acento: #5ec6a1;
+    --acento-hover: #7fd4b5;
+    --acento-texto: #052219;
+    --acento-suave: #163a2e;
+    --acento-suave-texto: #aee8d2;
+    --peligro: #f28c74;
+    --peligro-suave: #3a1d17;
+    --foco: #5ec6a1;
+  }
+}
+
+@theme inline {
+  --font-sans: 'Public Sans Variable', system-ui, sans-serif;
+  --color-fondo: var(--fondo);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-borde: var(--borde);
+  --color-texto: var(--texto);
+  --color-texto-suave: var(--texto-suave);
+  --color-acento: var(--acento);
+  --color-acento-hover: var(--acento-hover);
+  --color-acento-texto: var(--acento-texto);
+  --color-acento-suave: var(--acento-suave);
+  --color-acento-suave-texto: var(--acento-suave-texto);
+  --color-peligro: var(--peligro);
+  --color-peligro-suave: var(--peligro-suave);
+}
+
+html {
+  background: var(--fondo);
+  color: var(--texto);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--fondo);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+input[type='number'] {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
