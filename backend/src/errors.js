@@ -29,6 +29,7 @@ export function manejadorErrores(err, req, res, next) {
       estudiantes_codigo_key: 'Ya existe un estudiante con ese código',
       registros_mensuales_estudiante_id_periodo_id_key: 'Este estudiante ya tiene un registro en ese mes',
       usuarios_email_key: 'Ya existe un usuario con ese correo',
+      pruebas_aula_id_curso_id_periodo_id_semana_key: 'Ya hay una prueba registrada para ese curso en esa semana',
     };
     return res.status(409).json({ error: mensajes[err.constraint] || 'Ya existe un registro con esos datos' });
   }

@@ -49,7 +49,9 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const id = idParam(req);
   await estudiantePermitido(id, req.usuario);
-  await query('DELETE FROM estudiantes WHERE id = $1', [id]);
+  // Borra al estudiante (y en cascada sus notas, registros, metas y beneficios) y su cuenta del portal
+  const { rows } = await query('DELETE FROM estudiantes WHERE id = $1 RETURNING usuario_id', [id]);
+  if (rows[0]?.usuario_id) await query('DELETE FROM usuarios WHERE id = $1', [rows[0].usuario_id]);
   req.log.info({ estudianteId: id }, 'Estudiante eliminado');
   res.status(204).end();
 });

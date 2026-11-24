@@ -1,6 +1,9 @@
 import pg from 'pg';
 import { config } from './config.js';
 
+// Las columnas DATE se devuelven como texto "AAAA-MM-DD" (sin hora ni zona horaria).
+pg.types.setTypeParser(1082, (valor) => valor);
+
 // Pool de conexiones a PostgreSQL.
 // Con Neon, la URL incluye ?sslmode=require y pg activa SSL solo.
 export const pool = new pg.Pool({

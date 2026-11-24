@@ -1,18 +1,24 @@
--- Ranking Impulso: tablas del núcleo (flujo principal)
+-- Ranking Impulso: tablas del sistema
 -- Se borra y se vuelve a crear todo cada vez que se ejecuta `npm run db:setup`.
 
-DROP TABLE IF EXISTS notas, registros_mensuales, periodos, cursos, estudiantes, aulas, usuarios CASCADE;
-DROP TYPE IF EXISTS rol_usuario, nivel_educativo;
+DROP TABLE IF EXISTS metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
+  notas, registros_mensuales, periodos, cursos, estudiantes, aulas, usuarios CASCADE;
+DROP TYPE IF EXISTS rol_usuario, nivel_educativo, estado_decision, estado_meta, tipo_beneficio;
 
-CREATE TYPE rol_usuario AS ENUM ('TUTOR', 'DIRECTOR');
+CREATE TYPE rol_usuario AS ENUM ('DIRECTOR', 'TUTOR', 'DOCENTE', 'ESTUDIANTE');
 CREATE TYPE nivel_educativo AS ENUM ('PRIMARIA', 'SECUNDARIA');
+CREATE TYPE estado_decision AS ENUM ('APROBADO', 'DESCARTADO');
+CREATE TYPE estado_meta AS ENUM ('EN_CURSO', 'LOGRADA', 'NO_LOGRADA');
+CREATE TYPE tipo_beneficio AS ENUM ('RECONOCIMIENTO', 'OPORTUNIDAD', 'APOYO');
+
+/* ---------- Personas y aulas ---------- */
 
 CREATE TABLE usuarios (
   id            SERIAL PRIMARY KEY,
   nombre        VARCHAR(120) NOT NULL,
   email         VARCHAR(160) NOT NULL UNIQUE,
   password_hash VARCHAR(100) NOT NULL,
-  rol           rol_usuario  NOT NULL DEFAULT 'TUTOR',
+  rol           rol_usuario  NOT NULL,
   creado_en     TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
@@ -25,12 +31,13 @@ CREATE TABLE aulas (
 );
 
 CREATE TABLE estudiantes (
-  id        SERIAL PRIMARY KEY,
-  nombres   VARCHAR(80) NOT NULL,
-  apellidos VARCHAR(80) NOT NULL,
-  codigo    VARCHAR(20) NOT NULL UNIQUE,
-  aula_id   INTEGER     NOT NULL REFERENCES aulas(id),
-  creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+  id         SERIAL PRIMARY KEY,
+  nombres    VARCHAR(80) NOT NULL,
+  apellidos  VARCHAR(80) NOT NULL,
+  codigo     VARCHAR(20) NOT NULL UNIQUE,
+  aula_id    INTEGER     NOT NULL REFERENCES aulas(id),
+  usuario_id INTEGER     UNIQUE REFERENCES usuarios(id) ON DELETE SET NULL, -- su cuenta para entrar al portal
+  creado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE cursos (
@@ -41,12 +48,45 @@ CREATE TABLE cursos (
   UNIQUE (nombre, nivel)
 );
 
+-- Qué profesor dicta qué curso en qué aula
+CREATE TABLE asignaciones (
+  id         SERIAL PRIMARY KEY,
+  docente_id INTEGER NOT NULL REFERENCES usuarios(id),
+  aula_id    INTEGER NOT NULL REFERENCES aulas(id),
+  curso_id   INTEGER NOT NULL REFERENCES cursos(id),
+  UNIQUE (aula_id, curso_id)                  -- un profesor por curso en cada aula
+);
+
 CREATE TABLE periodos (
   id   SERIAL PRIMARY KEY,
   anio SMALLINT NOT NULL,
   mes  SMALLINT NOT NULL CHECK (mes BETWEEN 1 AND 12),
   UNIQUE (anio, mes)
 );
+
+/* ---------- Pruebas semanales (las registra el profesor del curso) ---------- */
+
+CREATE TABLE pruebas (
+  id         SERIAL PRIMARY KEY,
+  aula_id    INTEGER  NOT NULL REFERENCES aulas(id),
+  curso_id   INTEGER  NOT NULL REFERENCES cursos(id),
+  periodo_id INTEGER  NOT NULL REFERENCES periodos(id),
+  semana     SMALLINT NOT NULL CHECK (semana BETWEEN 1 AND 5),
+  fecha      DATE     NOT NULL,
+  tema       VARCHAR(120) NOT NULL,
+  creado_por INTEGER  REFERENCES usuarios(id),
+  creado_en  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (aula_id, curso_id, periodo_id, semana) -- una prueba por curso y semana
+);
+
+CREATE TABLE notas_prueba (
+  prueba_id     INTEGER  NOT NULL REFERENCES pruebas(id) ON DELETE CASCADE,
+  estudiante_id INTEGER  NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  nota          SMALLINT NOT NULL CHECK (nota BETWEEN 0 AND 20),
+  PRIMARY KEY (prueba_id, estudiante_id)
+);
+
+/* ---------- Hábitos y convivencia del mes (los registra el tutor) ---------- */
 
 CREATE TABLE registros_mensuales (
   id                 SERIAL PRIMARY KEY,
@@ -63,13 +103,45 @@ CREATE TABLE registros_mensuales (
   UNIQUE (estudiante_id, periodo_id)          -- un registro por estudiante y mes
 );
 
-CREATE TABLE notas (
-  id          SERIAL PRIMARY KEY,
-  registro_id INTEGER  NOT NULL REFERENCES registros_mensuales(id) ON DELETE CASCADE,
-  curso_id    INTEGER  NOT NULL REFERENCES cursos(id),
-  nota        SMALLINT NOT NULL CHECK (nota BETWEEN 0 AND 20),
-  UNIQUE (registro_id, curso_id)
+/* ---------- Beneficios e impulsos ---------- */
+
+-- Catálogo: qué beneficios existen (las reglas que los proponen están en services/beneficios.js)
+CREATE TABLE beneficios (
+  codigo      VARCHAR(40) PRIMARY KEY,
+  nombre      VARCHAR(80) NOT NULL,
+  descripcion VARCHAR(255) NOT NULL,
+  tipo        tipo_beneficio NOT NULL,
+  anual       BOOLEAN NOT NULL DEFAULT false   -- se decide con el promedio del año, no del mes
+);
+
+-- Lo que el tutor decidió sobre cada propuesta. Lo aprobado no se quita aunque el estudiante baje después.
+CREATE TABLE decisiones_beneficio (
+  id               SERIAL PRIMARY KEY,
+  estudiante_id    INTEGER NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  beneficio_codigo VARCHAR(40) NOT NULL REFERENCES beneficios(codigo),
+  periodo_id       INTEGER NOT NULL REFERENCES periodos(id),
+  estado           estado_decision NOT NULL,
+  motivo           VARCHAR(255) NOT NULL,
+  decidido_por     INTEGER REFERENCES usuarios(id),
+  decidido_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (estudiante_id, beneficio_codigo, periodo_id)
+);
+
+-- Impulsos: metas cortas del plan de apoyo (Zona Impulso)
+CREATE TABLE metas (
+  id            SERIAL PRIMARY KEY,
+  estudiante_id INTEGER NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  periodo_id    INTEGER NOT NULL REFERENCES periodos(id),
+  descripcion   VARCHAR(200) NOT NULL,
+  estado        estado_meta NOT NULL DEFAULT 'EN_CURSO',
+  creada_por    INTEGER REFERENCES usuarios(id),
+  creada_en     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_estudiantes_aula ON estudiantes(aula_id);
 CREATE INDEX idx_registros_periodo ON registros_mensuales(periodo_id);
+CREATE INDEX idx_pruebas_aula_periodo ON pruebas(aula_id, periodo_id);
+CREATE INDEX idx_notas_prueba_estudiante ON notas_prueba(estudiante_id);
+CREATE INDEX idx_asignaciones_docente ON asignaciones(docente_id);
+CREATE INDEX idx_metas_estudiante ON metas(estudiante_id);
+CREATE INDEX idx_decisiones_estudiante ON decisiones_beneficio(estudiante_id);

@@ -29,9 +29,15 @@ export function requiereAuth(req, res, next) {
   }
 }
 
+/** Deja pasar solo a los roles indicados. */
+export const requiereRol =
+  (...roles) =>
+  (req, res, next) =>
+    roles.includes(req.usuario?.rol) ? next() : next(new HttpError(403, 'Tu rol no tiene acceso a esta sección'));
+
 /**
- * Verifica que el aula exista y que el usuario pueda verla:
- * el tutor solo sus aulas; el director, todas.
+ * Verifica que el aula exista y que el usuario pueda gestionarla:
+ * el tutor solo sus aulas; el director, todas. Profesores y estudiantes no.
  */
 export async function obtenerAulaPermitida(aulaId, usuario) {
   const { rows } = await query('SELECT id, nombre, nivel, grado, tutor_id FROM aulas WHERE id = $1', [aulaId]);
@@ -41,4 +47,31 @@ export async function obtenerAulaPermitida(aulaId, usuario) {
     throw new HttpError(403, 'No tienes acceso a esta aula');
   }
   return aula;
+}
+
+/**
+ * Permiso sobre las pruebas de un curso en un aula.
+ * Editar: el profesor asignado o la dirección. Ver: además, el tutor del aula.
+ */
+export async function obtenerCursoAulaPermitido(aulaId, cursoId, usuario, { editar = false } = {}) {
+  const { rows } = await query(
+    `SELECT a.id AS aula_id, a.nombre AS aula, a.nivel, a.grado, a.tutor_id,
+            c.id AS curso_id, c.nombre AS curso, c.priorizado, asg.docente_id, u.nombre AS docente
+       FROM aulas a
+       JOIN cursos c ON c.id = $2 AND c.nivel = a.nivel
+       LEFT JOIN asignaciones asg ON asg.aula_id = a.id AND asg.curso_id = c.id
+       LEFT JOIN usuarios u ON u.id = asg.docente_id
+      WHERE a.id = $1`,
+    [aulaId, cursoId],
+  );
+  const info = rows[0];
+  if (!info) throw new HttpError(404, 'El curso no existe en esa aula');
+  const esDocente = info.docente_id === usuario.id;
+  const esDirector = usuario.rol === 'DIRECTOR';
+  const esTutor = info.tutor_id === usuario.id;
+  const permitido = editar ? esDocente || esDirector : esDocente || esDirector || esTutor;
+  if (!permitido) {
+    throw new HttpError(403, editar ? 'Solo el profesor del curso puede registrar sus pruebas' : 'No tienes acceso a este curso');
+  }
+  return info;
 }

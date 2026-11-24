@@ -5,15 +5,18 @@ import { config } from './config.js';
 import { query } from './db.js';
 import { httpLogger } from './logger.js';
 import { manejadorErrores } from './errors.js';
-import { requiereAuth } from './middleware/auth.js';
+import { requiereAuth, requiereRol } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import aulasRoutes from './routes/aulas.js';
 import estudiantesRoutes from './routes/estudiantes.js';
 import registrosRoutes from './routes/registros.js';
+import pruebasRoutes from './routes/pruebas.js';
+import beneficiosRoutes from './routes/beneficios.js';
+import estudianteRoutes from './routes/estudiante.js';
 
 export const app = express();
 
-app.set('trust proxy', 1); // Render está detrás de un proxy
+app.set('trust proxy', 1); // Vercel está detrás de un proxy
 app.use(helmet());
 app.use(cors({ origin: config.corsOrigins, exposedHeaders: ['x-request-id'] }));
 app.use(express.json({ limit: '100kb' }));
@@ -43,9 +46,20 @@ app.use('/api/auth', authRoutes);
 
 // Todo lo que sigue exige token JWT
 app.use('/api', requiereAuth);
-app.use('/api/aulas', aulasRoutes);
+
+// Permisos por rol, según el prefijo de la ruta
+const gestion = requiereRol('TUTOR', 'DIRECTOR');
+const profesores = requiereRol('DOCENTE', 'TUTOR', 'DIRECTOR');
+app.use(['/api/aulas', '/api/estudiantes', '/api/registros', '/api/beneficios', '/api/metas'], gestion);
+app.use(['/api/mis-cursos', '/api/pruebas'], profesores);
+app.use('/api/mi-avance', requiereRol('ESTUDIANTE'));
+
+app.use('/api/aulas', aulasRoutes); // tutor y dirección
 app.use('/api/estudiantes', estudiantesRoutes);
 app.use('/api/registros', registrosRoutes);
+app.use('/api', beneficiosRoutes); // /aulas/:id/beneficios, /beneficios/decision, /metas
+app.use('/api', pruebasRoutes); // /mis-cursos, /pruebas
+app.use('/api', estudianteRoutes); // /mi-avance
 
 // GET /api/cursos?nivel=PRIMARIA|SECUNDARIA
 app.get('/api/cursos', async (req, res) => {

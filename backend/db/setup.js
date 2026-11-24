@@ -1,11 +1,15 @@
 // Crea las tablas (borra las anteriores) y carga datos de prueba realistas.
 // Uso: npm run db:setup
 //
-// Simula un colegio con 13 aulas (primaria y secundaria), unos 25 estudiantes por aula
-// y registros mensuales de marzo a noviembre de 2026. Todos los nombres son ficticios.
+// Simula un colegio con 13 aulas de primaria y secundaria, ~25 estudiantes por aula,
+// profesores por curso, 4 pruebas semanales por curso y mes (marzo a noviembre de 2026),
+// hábitos y convivencia mensuales, y el historial de beneficios e impulsos.
+// Todos los nombres son ficticios.
 import { readFile } from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
+import { calcularRanking } from '../src/services/indice.js';
+import { CATALOGO, proponerMensuales, sugerirMetas } from '../src/services/beneficios.js';
 
 if (!process.env.DATABASE_URL) {
   console.error('Falta DATABASE_URL (ver .env.example)');
@@ -15,7 +19,9 @@ if (!process.env.DATABASE_URL) {
 const PASSWORD_DEMO = process.env.SEED_PASSWORD || 'Impulso2026';
 const ANIO = 2026;
 const MESES = [3, 4, 5, 6, 7, 8, 9, 10, 11]; // año escolar: marzo a noviembre
-const PENDIENTES_ULTIMO_MES = 2; // por aula, para registrarlos en vivo en la demo
+const SEMANAS = 4;
+const SEMANAS_ULTIMO_MES = 3; // en noviembre falta registrar la semana 4 (se hace en vivo en la demo)
+const PENDIENTES_ULTIMO_MES = 2; // por aula, sin hábitos y convivencia en noviembre
 
 /* ---------- Azar con semilla: siempre genera los mismos datos ---------- */
 
@@ -52,27 +58,40 @@ const APELLIDOS = [
   'Alvarado', 'Benites', 'Saavedra', 'Tapia', 'Valdivia', 'Zúñiga', 'Ticona', 'Poma', 'Rivera', 'Lozano',
 ];
 
-// [nombre, priorizado, dificultad] La dificultad mueve un poco la nota típica del curso.
+// [nombre, priorizado, dificultad, temas de las pruebas semanales]
 const CURSOS = {
   PRIMARIA: [
-    ['Comunicación', true, 0],
-    ['Matemática', true, -0.6],
-    ['Ciencia y Tecnología', false, -0.2],
-    ['Personal Social', false, 0.3],
-    ['Arte y Cultura', false, 0.9],
-    ['Educación Física', false, 1.1],
+    ['Comunicación', true, 0, ['Comprensión lectora', 'El cuento', 'Uso de mayúsculas', 'Sinónimos y antónimos', 'Textos instructivos', 'La oración']],
+    ['Matemática', true, -0.6, ['Sumas y restas', 'Multiplicación', 'Fracciones', 'Problemas de cantidad', 'Medidas de longitud', 'Figuras geométricas']],
+    ['Ciencia y Tecnología', false, -0.2, ['Los seres vivos', 'El cuerpo humano', 'Las plantas', 'El agua', 'La energía', 'El suelo']],
+    ['Personal Social', false, 0.3, ['Mi familia', 'Mi comunidad', 'Regiones del Perú', 'Normas de convivencia', 'Historia local', 'Derechos del niño']],
+    ['Arte y Cultura', false, 0.9, ['Dibujo libre', 'Colores primarios', 'Danzas del Perú', 'Música y ritmo', 'Modelado', 'Teatro de títeres']],
+    ['Educación Física', false, 1.1, ['Coordinación', 'Juegos predeportivos', 'Resistencia', 'Equilibrio', 'Vida saludable', 'Juegos cooperativos']],
   ],
   SECUNDARIA: [
-    ['Comunicación', true, 0],
-    ['Matemática', true, -0.9],
-    ['Ciencia y Tecnología', true, -0.5],
-    ['Inglés', true, -0.4],
-    ['Ciencias Sociales', false, 0.2],
-    ['Desarrollo Personal, Ciudadanía y Cívica', false, 0.6],
-    ['Educación para el Trabajo', false, 0.7],
-    ['Educación Física', false, 1.2],
+    ['Comunicación', true, 0, ['Comprensión lectora', 'Textos argumentativos', 'Ortografía y tildes', 'Producción de textos', 'Literatura peruana', 'Signos de puntuación']],
+    ['Matemática', true, -0.9, ['Ecuaciones lineales', 'Proporcionalidad', 'Geometría', 'Estadística', 'Funciones', 'Sistemas de ecuaciones']],
+    ['Ciencia y Tecnología', true, -0.5, ['La célula', 'Materia y energía', 'Ecosistemas', 'Reacciones químicas', 'Fuerza y movimiento', 'Genética']],
+    ['Inglés', true, -0.4, ['Present simple', 'Past simple', 'Reading comprehension', 'Vocabulary: daily routines', 'Future with going to', 'Listening practice']],
+    ['Ciencias Sociales', false, 0.2, ['Culturas preincas', 'El Tahuantinsuyo', 'Geografía del Perú', 'La Independencia', 'Economía y recursos', 'Mapas y espacio']],
+    ['Desarrollo Personal, Ciudadanía y Cívica', false, 0.6, ['Identidad y autoestima', 'Derechos humanos', 'Convivencia democrática', 'Ética y valores', 'Participación ciudadana', 'Interculturalidad']],
+    ['Educación para el Trabajo', false, 0.7, ['Emprendimiento', 'Plan de negocio', 'Ofimática', 'Diseño de productos', 'Costos y precios', 'Trabajo en equipo']],
+    ['Educación Física', false, 1.2, ['Resistencia aeróbica', 'Vóley', 'Fútbol', 'Atletismo', 'Vida saludable', 'Básquet']],
   ],
 };
+
+// Profesores de secundaria: uno por curso, dicta en todas las aulas de secundaria.
+// En primaria el tutor dicta todos los cursos de su aula.
+const DOCENTES_SECUNDARIA = [
+  ['Comunicación', 'docente.comunicacion', 'Rosa Valverde'],
+  ['Matemática', 'docente.matematica', 'Julio Ramírez'],
+  ['Ciencia y Tecnología', 'docente.ciencias', 'Karina Huerta'],
+  ['Inglés', 'docente.ingles', 'Paul Medina'],
+  ['Ciencias Sociales', 'docente.sociales', 'Ernesto Lazo'],
+  ['Desarrollo Personal, Ciudadanía y Cívica', 'docente.dpcc', 'Lucía Pastor'],
+  ['Educación para el Trabajo', 'docente.ept', 'Ricardo Soto'],
+  ['Educación Física', 'docente.efisica', 'Miguel Aranda'],
+];
 
 // [aula, nivel, grado, correo del tutor, nombre del tutor]
 const AULAS = [
@@ -94,7 +113,7 @@ const AULAS = [
 /* ---------- Simulación de un estudiante ---------- */
 
 function crearPerfil(cursos) {
-  const capacidad = limitar(normal(14, 2.3), 8, 19); // nota típica en marzo
+  const capacidad = limitar(normal(14, 2.3), 8, 19); // nivel típico en marzo
   const enApoyo = capacidad <= 13;
   // Tendencia mensual: quienes entran a la Zona Impulso suelen mejorar con el plan de apoyo.
   const tendencia = enApoyo ? normal(0.22, 0.2) : normal(0.02, 0.15);
@@ -106,25 +125,27 @@ function crearPerfil(cursos) {
   };
 }
 
-function simularMes(perfil, cursos, indiceMes) {
-  const nivelMes = perfil.capacidad + perfil.tendencia * indiceMes + normal(0, 0.6);
-  const notas = cursos.map(([, , dificultad], i) =>
-    entero(nivelMes + dificultad + perfil.fortalezas[i] + normal(0, 1), 0, 20),
-  );
+function nivelDelMes(perfil, indiceMes) {
+  return perfil.capacidad + perfil.tendencia * indiceMes + normal(0, 0.6);
+}
+
+function habitosDelMes(nivelMes, perfil) {
   const base = (nivelMes - 8) / 11 + perfil.constancia * 0.08; // 0 a 1 aprox.
   const pct = (minimo, rango, ruido) => entero(minimo + base * rango + normal(0, ruido), 30, 100);
   const rub = () => entero(1.4 + base * 2.6 + normal(0, 0.5), 1, 4);
   return {
-    notas,
-    asistencia: pct(78, 22, 5),
-    puntualidad: pct(65, 32, 8),
-    tareas: pct(48, 50, 9),
-    lectura: pct(40, 55, 11),
-    participacion: rub(),
-    respeto: rub(),
-    equipo: rub(),
+    asistencia_pct: pct(78, 22, 5),
+    puntualidad_pct: pct(65, 32, 8),
+    tareas_pct: pct(48, 50, 9),
+    lectura_pct: pct(40, 55, 11),
+    conv_participacion: rub(),
+    conv_respeto: rub(),
+    conv_equipo: rub(),
   };
 }
+
+const fechaDePrueba = (mes, semana) =>
+  `${ANIO}-${String(mes).padStart(2, '0')}-${String(Math.min(6 + (semana - 1) * 7, 28)).padStart(2, '0')}`;
 
 /* ---------- Inserción por lotes ---------- */
 
@@ -147,101 +168,198 @@ async function main() {
     console.log('✓ Tablas creadas');
     await client.query('BEGIN');
 
-    // Usuarios: un tutor por aula y una directora
-    const hash = await bcrypt.hash(PASSWORD_DEMO, 10);
-    const usuarios = [[1, 'Ana Torres', 'director@impulso.edu.pe', hash, 'DIRECTOR']];
-    const tutorDe = new Map();
-    for (const [, , , correo, nombre] of AULAS) {
+    const hash = await bcrypt.hash(PASSWORD_DEMO, 10); // misma contraseña de prueba para todos
+    const usuarios = [];
+    const nuevoUsuario = (nombre, email, rol) => {
       const id = usuarios.length + 1;
-      usuarios.push([id, nombre, `${correo}@impulso.edu.pe`, hash, 'TUTOR']);
-      tutorDe.set(correo, id);
-    }
-    await insertarLote(client, 'usuarios', ['id', 'nombre', 'email', 'password_hash', 'rol'],
-      ['int', 'text', 'text', 'text', 'rol_usuario'], usuarios);
+      usuarios.push([id, nombre, email, hash, rol]);
+      return id;
+    };
+    nuevoUsuario('Ana Torres', 'director@impulso.edu.pe', 'DIRECTOR');
+    const tutorDe = new Map(AULAS.map(([, , , correo, nombre]) => [correo, nuevoUsuario(nombre, `${correo}@impulso.edu.pe`, 'TUTOR')]));
+    const docenteDe = new Map(DOCENTES_SECUNDARIA.map(([curso, correo, nombre]) => [curso, nuevoUsuario(nombre, `${correo}@impulso.edu.pe`, 'DOCENTE')]));
 
     // Cursos
     const cursos = [];
-    const cursoIds = { PRIMARIA: [], SECUNDARIA: [] };
+    const cursosNivel = { PRIMARIA: [], SECUNDARIA: [] };
     for (const [nivel, lista] of Object.entries(CURSOS)) {
-      for (const [nombre, priorizado] of lista) {
+      for (const [nombre, priorizado, dificultad, temas] of lista) {
         const id = cursos.length + 1;
         cursos.push([id, nombre, nivel, priorizado]);
-        cursoIds[nivel].push(id);
+        cursosNivel[nivel].push({ id, nombre, priorizado, dificultad, temas });
       }
     }
-    await insertarLote(client, 'cursos', ['id', 'nombre', 'nivel', 'priorizado'],
-      ['int', 'text', 'nivel_educativo', 'bool'], cursos);
 
-    // Periodos
-    const periodos = MESES.map((mes, i) => [i + 1, ANIO, mes]);
-    await insertarLote(client, 'periodos', ['id', 'anio', 'mes'], ['int', 'int', 'int'], periodos);
+    const periodos = MESES.map((mes, i) => ({ id: i + 1, anio: ANIO, mes }));
+    const ultimo = periodos.at(-1);
 
-    // Aulas, estudiantes, registros y notas
     const aulas = [];
+    const asignaciones = [];
     const estudiantes = [];
+    const pruebas = [];
+    const notasPrueba = [];
     const registros = [];
-    const notas = [];
+    const decisiones = [];
+    const metas = [];
     const usados = new Set();
+    let demoSecundaria = null;
+    let demoPrimaria = null;
 
-    for (const [i, [nombre, nivel, grado, correo]] of AULAS.entries()) {
-      const aulaId = i + 1;
-      aulas.push([aulaId, nombre, nivel, grado, tutorDe.get(correo)]);
-      const listaCursos = CURSOS[nivel];
-      const total = 22 + Math.floor(rnd() * 8); // 22 a 29 estudiantes
+    for (const [ia, [nombreAula, nivel, grado, correoTutor]] of AULAS.entries()) {
+      const aula = { id: ia + 1, nivel, grado };
+      const tutorId = tutorDe.get(correoTutor);
+      aulas.push([aula.id, nombreAula, nivel, grado, tutorId]);
+      const listaCursos = cursosNivel[nivel];
+      for (const c of listaCursos) {
+        asignaciones.push([nivel === 'PRIMARIA' ? tutorId : docenteDe.get(c.nombre), aula.id, c.id]);
+      }
 
+      // Estudiantes del aula
       const delAula = [];
+      const total = 22 + Math.floor(rnd() * 8);
       while (delAula.length < total) {
         const nombres = elegir(NOMBRES);
         const apellidos = `${elegir(APELLIDOS)} ${elegir(APELLIDOS)}`;
-        const clave = `${nombres} ${apellidos}`;
-        if (usados.has(clave)) continue;
-        usados.add(clave);
+        if (usados.has(`${nombres} ${apellidos}`)) continue;
+        usados.add(`${nombres} ${apellidos}`);
         const id = estudiantes.length + 1;
-        estudiantes.push([id, nombres, apellidos, `E${ANIO}${String(id).padStart(4, '0')}`, aulaId]);
-        delAula.push(id);
+        const codigo = `E${ANIO}${String(id).padStart(4, '0')}`;
+        const usuarioId = nuevoUsuario(`${nombres} ${apellidos}`, `${codigo.toLowerCase()}@alumnos.impulso.edu.pe`, 'ESTUDIANTE');
+        estudiantes.push([id, nombres, apellidos, codigo, aula.id, usuarioId]);
+        delAula.push({ id, nombres, apellidos, codigo, usuarioId, perfil: crearPerfil(listaCursos) });
       }
-
-      // Quiénes quedan pendientes en el último mes
       const pendientes = new Set();
-      while (pendientes.size < PENDIENTES_ULTIMO_MES) pendientes.add(elegir(delAula));
+      while (pendientes.size < PENDIENTES_ULTIMO_MES) pendientes.add(elegir(delAula).id);
 
-      for (const estudianteId of delAula) {
-        const perfil = crearPerfil(listaCursos);
-        for (const [m, [periodoId]] of periodos.entries()) {
-          if (m === periodos.length - 1 && pendientes.has(estudianteId)) continue;
-          const d = simularMes(perfil, listaCursos, m);
-          const registroId = registros.length + 1;
-          registros.push([registroId, estudianteId, periodoId, d.asistencia, d.puntualidad, d.tareas, d.lectura,
-            d.participacion, d.respeto, d.equipo]);
-          d.notas.forEach((nota, c) => notas.push([registroId, cursoIds[nivel][c], nota]));
+      // Mes a mes: pruebas semanales, hábitos, y luego ranking para el historial de beneficios
+      const datosPorMes = [];
+      for (const [m, periodo] of periodos.entries()) {
+        const esUltimo = periodo.id === ultimo.id;
+        const semanas = esUltimo ? SEMANAS_ULTIMO_MES : SEMANAS;
+        const niveles = new Map(delAula.map((e) => [e.id, nivelDelMes(e.perfil, m)]));
+        const sumas = new Map(); // "est-curso" → [suma, cantidad]
+
+        for (const [ic, c] of listaCursos.entries()) {
+          for (let s = 1; s <= semanas; s++) {
+            const pruebaId = pruebas.length + 1;
+            const tema = c.temas[(m * SEMANAS + s - 1) % c.temas.length];
+            pruebas.push([pruebaId, aula.id, c.id, periodo.id, s, fechaDePrueba(periodo.mes, s), tema,
+              nivel === 'PRIMARIA' ? tutorId : docenteDe.get(c.nombre)]);
+            for (const e of delAula) {
+              if (rnd() < 0.02) continue; // faltó a la prueba
+              const nota = entero(niveles.get(e.id) + c.dificultad + e.perfil.fortalezas[ic] + normal(0, 1.3), 0, 20);
+              notasPrueba.push([pruebaId, e.id, nota]);
+              const k = `${e.id}-${c.id}`;
+              const acc = sumas.get(k) ?? [0, 0];
+              sumas.set(k, [acc[0] + nota, acc[1] + 1]);
+            }
+          }
+        }
+
+        const datos = delAula.map((e) => {
+          const notas = listaCursos
+            .filter((c) => sumas.has(`${e.id}-${c.id}`))
+            .map((c) => {
+              const [suma, n] = sumas.get(`${e.id}-${c.id}`);
+              return { cursoId: c.id, curso: c.nombre, priorizado: c.priorizado, nota: suma / n };
+            });
+          let registro = null;
+          if (!(esUltimo && pendientes.has(e.id))) {
+            registro = { id: registros.length + 1, ...habitosDelMes(niveles.get(e.id), e.perfil) };
+            registros.push([registro.id, e.id, periodo.id, registro.asistencia_pct, registro.puntualidad_pct,
+              registro.tareas_pct, registro.lectura_pct, registro.conv_participacion, registro.conv_respeto, registro.conv_equipo]);
+          }
+          return { id: e.id, nombres: e.nombres, apellidos: e.apellidos, codigo: e.codigo, registro, notas };
+        });
+        datos.forEach((d, i) => (d.notasAnteriores = datosPorMes[m - 1]?.[i].notas ?? []));
+        datosPorMes.push(datos);
+
+        // Historial: beneficios e impulsos decididos por el tutor en los meses pasados
+        const resultado = calcularRanking(datos, nivel);
+        const propuestas = proponerMensuales(resultado, datos, aula);
+        const enImpulso = resultado.ranking.filter((e) => e.zona === 'IMPULSO');
+        if (!esUltimo) {
+          for (const p of propuestas) {
+            const descartar = (p.codigo === 'MENTOR_PAR' || p.codigo === 'ACOMPANAMIENTO_MENTOR') && rnd() < 0.25;
+            decisiones.push([p.estudianteId, p.codigo, periodo.id, descartar ? 'DESCARTADO' : 'APROBADO', p.motivo, tutorId]);
+          }
+          for (const e of enImpulso) {
+            const sugeridas = sugerirMetas(datos.find((d) => d.id === e.id), periodo).slice(0, 2);
+            for (const texto of sugeridas) {
+              const estado = rnd() < 0.3 + Math.max(0, delAula.find((x) => x.id === e.id).perfil.tendencia) ? 'LOGRADA' : 'NO_LOGRADA';
+              metas.push([e.id, periodo.id, texto, estado, tutorId]);
+            }
+          }
+        } else {
+          // Noviembre: el tutor ya aprobó el plan de apoyo y puso impulsos a la mitad de la Zona Impulso
+          enImpulso.forEach((e, i) => {
+            if (i % 2 !== 0) return;
+            const plan = propuestas.find((p) => p.estudianteId === e.id && p.codigo === 'PLAN_APOYO');
+            if (plan) decisiones.push([e.id, 'PLAN_APOYO', periodo.id, 'APROBADO', plan.motivo, tutorId]);
+            for (const texto of sugerirMetas(datos.find((d) => d.id === e.id), periodo).slice(0, 2)) {
+              metas.push([e.id, periodo.id, texto, 'EN_CURSO', tutorId]);
+            }
+          });
+          // Cuentas de demostración de estudiantes
+          if (nombreAula === '3.° B' && nivel === 'SECUNDARIA') {
+            // La que más viene mejorando en el año entre quienes ya tienen impulsos este mes
+            const tendencia = (id) => delAula.find((x) => x.id === id).perfil.tendencia;
+            const conMetas = enImpulso.filter((_, i) => i % 2 === 0).sort((a, b) => tendencia(b.id) - tendencia(a.id));
+            demoSecundaria = conMetas[0]?.id ?? null;
+          }
+          if (nombreAula === '5.° A' && nivel === 'PRIMARIA') {
+            demoPrimaria = resultado.top5[0]?.id ?? null;
+          }
         }
       }
     }
 
-    await insertarLote(client, 'aulas', ['id', 'nombre', 'nivel', 'grado', 'tutor_id'],
-      ['int', 'text', 'nivel_educativo', 'int', 'int'], aulas);
-    await insertarLote(client, 'estudiantes', ['id', 'nombres', 'apellidos', 'codigo', 'aula_id'],
-      ['int', 'text', 'text', 'text', 'int'], estudiantes);
+    // Correos fáciles para las cuentas de demostración
+    for (const [estId, email] of [[demoSecundaria, 'estudiante.secundaria@impulso.edu.pe'], [demoPrimaria, 'estudiante.primaria@impulso.edu.pe']]) {
+      const est = estudiantes.find((e) => e[0] === estId);
+      if (est) usuarios[est[5] - 1][2] = email;
+    }
+
+    await insertarLote(client, 'usuarios', ['id', 'nombre', 'email', 'password_hash', 'rol'],
+      ['int', 'text', 'text', 'text', 'rol_usuario'], usuarios);
+    await insertarLote(client, 'cursos', ['id', 'nombre', 'nivel', 'priorizado'], ['int', 'text', 'nivel_educativo', 'bool'], cursos);
+    await insertarLote(client, 'periodos', ['id', 'anio', 'mes'], ['int', 'int', 'int'], periodos.map((p) => [p.id, p.anio, p.mes]));
+    await insertarLote(client, 'aulas', ['id', 'nombre', 'nivel', 'grado', 'tutor_id'], ['int', 'text', 'nivel_educativo', 'int', 'int'], aulas);
+    await insertarLote(client, 'asignaciones', ['docente_id', 'aula_id', 'curso_id'], ['int', 'int', 'int'], asignaciones);
+    await insertarLote(client, 'estudiantes', ['id', 'nombres', 'apellidos', 'codigo', 'aula_id', 'usuario_id'],
+      ['int', 'text', 'text', 'text', 'int', 'int'], estudiantes);
+    await insertarLote(client, 'pruebas', ['id', 'aula_id', 'curso_id', 'periodo_id', 'semana', 'fecha', 'tema', 'creado_por'],
+      ['int', 'int', 'int', 'int', 'int', 'date', 'text', 'int'], pruebas);
+    await insertarLote(client, 'notas_prueba', ['prueba_id', 'estudiante_id', 'nota'], ['int', 'int', 'int'], notasPrueba);
     await insertarLote(client, 'registros_mensuales',
       ['id', 'estudiante_id', 'periodo_id', 'asistencia_pct', 'puntualidad_pct', 'tareas_pct', 'lectura_pct',
         'conv_participacion', 'conv_respeto', 'conv_equipo'],
       ['int', 'int', 'int', 'int', 'int', 'int', 'int', 'int', 'int', 'int'], registros);
-    await insertarLote(client, 'notas', ['registro_id', 'curso_id', 'nota'], ['int', 'int', 'int'], notas);
+    await insertarLote(client, 'beneficios', ['codigo', 'nombre', 'descripcion', 'tipo', 'anual'],
+      ['text', 'text', 'text', 'tipo_beneficio', 'bool'], CATALOGO.map((b) => [b.codigo, b.nombre, b.descripcion, b.tipo, b.anual]));
+    await insertarLote(client, 'decisiones_beneficio', ['estudiante_id', 'beneficio_codigo', 'periodo_id', 'estado', 'motivo', 'decidido_por'],
+      ['int', 'text', 'int', 'estado_decision', 'text', 'int'], decisiones);
+    await insertarLote(client, 'metas', ['estudiante_id', 'periodo_id', 'descripcion', 'estado', 'creada_por'],
+      ['int', 'int', 'text', 'estado_meta', 'int'], metas);
 
     // Como insertamos ids a mano, movemos los contadores para que los nuevos registros sigan numerando bien.
-    for (const tabla of ['usuarios', 'cursos', 'periodos', 'aulas', 'estudiantes', 'registros_mensuales']) {
+    for (const tabla of ['usuarios', 'cursos', 'periodos', 'aulas', 'estudiantes', 'pruebas', 'registros_mensuales']) {
       await client.query(`SELECT setval(pg_get_serial_sequence('${tabla}', 'id'), (SELECT max(id) FROM ${tabla}))`);
     }
     await client.query('COMMIT');
 
     console.log(
-      `✓ Datos de prueba: ${usuarios.length} usuarios, ${aulas.length} aulas, ${estudiantes.length} estudiantes, ` +
-        `${periodos.length} meses, ${registros.length} registros, ${notas.length} notas`,
+      `✓ ${usuarios.length} usuarios, ${aulas.length} aulas, ${estudiantes.length} estudiantes, ${periodos.length} meses\n` +
+        `✓ ${pruebas.length} pruebas semanales con ${notasPrueba.length} notas, ${registros.length} registros de hábitos\n` +
+        `✓ ${decisiones.length} decisiones de beneficios y ${metas.length} impulsos (metas)`,
     );
     console.log(`\nCuentas de la demo (contraseña: ${PASSWORD_DEMO})`);
-    console.log('  tutor.secundaria@impulso.edu.pe  → aula 3.° B de secundaria');
-    console.log('  tutor.primaria@impulso.edu.pe    → aula 5.° A de primaria');
-    console.log('  director@impulso.edu.pe          → todas las aulas');
+    console.log('  director@impulso.edu.pe              → todas las aulas');
+    console.log('  tutor.secundaria@impulso.edu.pe      → tutora de 3.° B de secundaria');
+    console.log('  tutor.primaria@impulso.edu.pe        → tutor de 5.° A de primaria (también dicta sus cursos)');
+    console.log('  docente.matematica@impulso.edu.pe    → profesor de Matemática de secundaria');
+    console.log('  estudiante.secundaria@impulso.edu.pe → estudiante de 3.° B en Zona Impulso');
+    console.log('  estudiante.primaria@impulso.edu.pe   → estudiante de 5.° A en Zona Destacada');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('✗ Error:', err.message);
