@@ -1,11 +1,6 @@
-import { Link, NavLink, Outlet, useParams, useSearchParams } from 'react-router';
+import { NavLink, Outlet, useParams, useSearchParams } from 'react-router';
 import { CajaError, Cargando, nombreMesTitulo, nombreNivel, useApi } from '../components/ui.jsx';
-
-const PESTANAS = [
-  { ruta: 'ranking', texto: 'Ranking' },
-  { ruta: 'registro', texto: 'Registro del mes' },
-  { ruta: 'estudiantes', texto: 'Estudiantes' },
-];
+import { SECCIONES_AULA } from '../components/secciones.js';
 
 export default function AulaLayout() {
   const { aulaId } = useParams();
@@ -21,24 +16,22 @@ export default function AulaLayout() {
   const lista = periodos.datos;
   const periodo = lista.find((p) => String(p.id) === params.get('periodo')) || lista[0];
   const busqueda = periodo ? `?periodo=${periodo.id}` : '';
+  const elegirPeriodo = (id) => setParams({ periodo: String(id) }, { replace: true });
 
   return (
     <div>
-      <Link to="/" className="text-sm font-medium text-texto-suave hover:text-texto">
-        Volver a aulas
-      </Link>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm text-texto-suave">{nombreNivel(aula.datos.nivel)}</p>
-          <h1 className="text-2xl font-bold">Aula {aula.datos.nombre}</h1>
+          <p className="text-sm font-semibold text-acento">{nombreNivel(aula.datos.nivel)}</p>
+          <h1 className="text-3xl font-bold">Aula {aula.datos.nombre}</h1>
         </div>
         {lista.length > 0 && (
-          <label className="text-sm">
-            <span className="mb-1 block font-medium">Mes</span>
+          <label className="flex items-center gap-3 text-sm">
+            <span className="font-semibold text-texto-suave">Mes</span>
             <select
               value={periodo.id}
-              onChange={(e) => setParams({ periodo: e.target.value }, { replace: true })}
-              className="min-h-10 rounded-lg border border-borde bg-superficie px-3 text-base"
+              onChange={(e) => elegirPeriodo(e.target.value)}
+              className="min-h-11 rounded-full border-0 bg-superficie pl-4 pr-10 text-base font-semibold shadow-tarjeta"
             >
               {lista.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -50,25 +43,26 @@ export default function AulaLayout() {
         )}
       </div>
 
-      <nav aria-label="Secciones del aula" className="mt-5 flex gap-1 overflow-x-auto border-b border-borde">
-        {PESTANAS.map((p) => (
+      {/* En celular y tablet las secciones van aquí; en escritorio están en el menú lateral */}
+      <nav aria-label="Secciones del aula" className="mt-5 flex gap-1 overflow-x-auto rounded-full bg-superficie p-1 shadow-tarjeta lg:hidden">
+        {SECCIONES_AULA.map((s) => (
           <NavLink
-            key={p.ruta}
-            to={`${p.ruta}${busqueda}`}
+            key={s.ruta}
+            to={`${s.ruta}${busqueda}`}
             className={({ isActive }) =>
-              `-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${
-                isActive ? 'border-acento text-texto' : 'border-transparent text-texto-suave hover:text-texto'
+              `flex-1 whitespace-nowrap rounded-full px-4 py-2 text-center text-sm font-semibold ${
+                isActive ? 'bg-acento text-acento-texto' : 'text-texto-suave'
               }`
             }
           >
-            {p.texto}
+            {s.texto}
           </NavLink>
         ))}
       </nav>
 
       <div className="mt-6">
         {periodo ? (
-          <Outlet context={{ aula: aula.datos, periodo }} />
+          <Outlet context={{ aula: aula.datos, periodo, elegirPeriodo }} />
         ) : (
           <p className="text-texto-suave">Todavía no hay meses creados.</p>
         )}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
-import { Boton, CajaError, Cargando, Modal, nombreMes, useApi } from '../components/ui.jsx';
+import { Boton, CajaError, Cargando, Filtros, Modal, nombreMes, useApi } from '../components/ui.jsx';
 import RegistroForm from './RegistroForm.jsx';
 
 export default function Registros() {
@@ -22,7 +22,7 @@ export default function Registros() {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-xl border border-borde bg-superficie p-5">
+      <section className="tarjeta p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Registro de {nombreMes(periodo)}</h2>
           <p className="text-sm text-texto-suave">
@@ -30,7 +30,7 @@ export default function Registros() {
           </p>
         </div>
         <div
-          className="mt-3 h-2 rounded-full bg-superficie-2"
+          className="mt-4 h-2.5 rounded-full bg-superficie-2"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={estudiantes.length}
@@ -50,25 +50,15 @@ export default function Registros() {
         </p>
       </section>
 
-      <div role="group" aria-label="Filtrar estudiantes" className="flex gap-2">
-        {[
-          ['TODOS', `Todos (${estudiantes.length})`],
-          ['PENDIENTES', `Pendientes (${estudiantes.length - hechos})`],
-        ].map(([valor, texto]) => (
-          <button
-            key={valor}
-            onClick={() => setFiltro(valor)}
-            aria-pressed={filtro === valor}
-            className={`min-h-9 rounded-full border px-3.5 text-sm font-medium ${
-              filtro === valor
-                ? 'border-acento bg-acento-suave text-acento-suave-texto'
-                : 'border-borde bg-superficie text-texto-suave hover:text-texto'
-            }`}
-          >
-            {texto}
-          </button>
-        ))}
-      </div>
+      <Filtros
+        etiqueta="Filtrar estudiantes"
+        valor={filtro}
+        alCambiar={setFiltro}
+        opciones={[
+          { valor: 'TODOS', texto: `Todos ${estudiantes.length}` },
+          { valor: 'PENDIENTES', texto: `Pendientes ${estudiantes.length - hechos}` },
+        ]}
+      />
 
       {estudiantes.length === 0 ? (
         <p className="text-texto-suave">
@@ -79,30 +69,30 @@ export default function Registros() {
           .
         </p>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-borde bg-superficie">
+        <div className="tarjeta overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-superficie-2 text-left text-xs uppercase tracking-wide text-texto-suave">
-              <tr>
-                <th scope="col" className="px-3 py-2.5">Estudiante</th>
-                <th scope="col" className="hidden px-3 py-2.5 sm:table-cell">Código</th>
-                <th scope="col" className="px-3 py-2.5">Estado</th>
-                <th scope="col" className="px-3 py-2.5 text-right">
+            <thead className="text-left text-xs text-texto-suave">
+              <tr className="border-b border-borde">
+                <th scope="col" className="px-4 py-3.5 font-semibold">Estudiante</th>
+                <th scope="col" className="hidden px-3 py-3.5 font-semibold sm:table-cell">Código</th>
+                <th scope="col" className="px-3 py-3.5 font-semibold">Estado</th>
+                <th scope="col" className="px-3 py-3.5 font-semibold text-right">
                   <span className="sr-only">Acción</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               {visibles.map((e) => (
-                <tr key={e.id} className="border-t border-borde">
-                  <td className="px-3 py-3 font-medium">
+                <tr key={e.id} className="border-b border-borde/70 hover:bg-superficie-2/60">
+                  <td className="px-4 py-3 font-semibold">
                     {e.apellidos}, {e.nombres}
                   </td>
                   <td className="hidden px-3 py-3 text-texto-suave sm:table-cell">{e.codigo}</td>
                   <td className="px-3 py-3">
                     {e.registro ? (
-                      <span className="text-texto">Registrado, {e.registro.notas.length} notas</span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-acento-suave px-2.5 py-1 text-xs font-semibold text-acento-suave-texto">Registrado</span>
                     ) : (
-                      <span className="font-semibold text-texto-suave">Pendiente</span>
+                      <span className="inline-flex items-center rounded-full bg-superficie-2 px-2.5 py-1 text-xs font-semibold text-texto-suave">Pendiente</span>
                     )}
                   </td>
                   <td className="px-3 py-2 text-right">

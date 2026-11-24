@@ -7,23 +7,61 @@ import { calcularRanking } from '../services/indice.js';
 
 const router = Router();
 
-// GET /api/aulas → aulas del tutor (el director ve todas)
+// Promedio ponderado (cursos priorizados x2) de cada registro mensual, redondeado igual que en services/indice.js
+const SQL_PROMEDIOS = `
+  SELECT r.id AS registro_id, r.estudiante_id, r.periodo_id, e.aula_id,
+         round(sum(n.nota * CASE WHEN c.priorizado THEN 2 ELSE 1 END)::numeric
+               / sum(CASE WHEN c.priorizado THEN 2 ELSE 1 END), 2) AS promedio
+    FROM registros_mensuales r
+    JOIN estudiantes e ON e.id = r.estudiante_id
+    JOIN notas n ON n.registro_id = r.id
+    JOIN cursos c ON c.id = n.curso_id
+   GROUP BY r.id, e.aula_id`;
+
+// GET /api/aulas → aulas del tutor (el director ve todas), con el resumen del último mes
 router.get('/', async (req, res) => {
   const esDirector = req.usuario.rol === 'DIRECTOR';
+  const { rows: ultimo } = await query('SELECT id, anio, mes FROM periodos ORDER BY anio DESC, mes DESC LIMIT 1');
+  const periodo = ultimo[0] ?? null;
   const { rows } = await query(
-    `SELECT a.id, a.nombre, a.nivel, a.grado, u.nombre AS tutor,
-            (SELECT count(*)::int FROM estudiantes e WHERE e.aula_id = a.id) AS total_estudiantes
-       FROM aulas a JOIN usuarios u ON u.id = a.tutor_id
+    `WITH prom AS (${SQL_PROMEDIOS})
+     SELECT a.id, a.nombre, a.nivel, a.grado, u.nombre AS tutor,
+            (SELECT count(*)::int FROM estudiantes e WHERE e.aula_id = a.id) AS total_estudiantes,
+            count(p.registro_id)::int AS registrados,
+            count(p.registro_id) FILTER (WHERE p.promedio <= 13)::int AS en_impulso,
+            round(avg(p.promedio), 2)::float AS promedio
+       FROM aulas a
+       JOIN usuarios u ON u.id = a.tutor_id
+       LEFT JOIN prom p ON p.aula_id = a.id AND p.periodo_id = $3
       WHERE $1::boolean OR a.tutor_id = $2
+      GROUP BY a.id, u.nombre
       ORDER BY a.nivel, a.grado, a.nombre`,
-    [esDirector, req.usuario.id],
+    [esDirector, req.usuario.id, periodo?.id ?? 0],
   );
-  res.json(rows);
+  res.json({ periodo, aulas: rows });
 });
 
 // GET /api/aulas/:id → datos de un aula
 router.get('/:id', async (req, res) => {
   res.json(await obtenerAulaPermitida(idParam(req), req.usuario));
+});
+
+// GET /api/aulas/:id/evolucion → por cada mes: evaluados, promedio del aula y cuántos en Zona Impulso
+router.get('/:id/evolucion', async (req, res) => {
+  const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
+  const { rows } = await query(
+    `WITH prom AS (${SQL_PROMEDIOS})
+     SELECT pe.id, pe.anio, pe.mes,
+            count(p.registro_id)::int AS evaluados,
+            round(avg(p.promedio), 2)::float AS promedio,
+            count(p.registro_id) FILTER (WHERE p.promedio <= 13)::int AS en_impulso
+       FROM periodos pe
+       LEFT JOIN prom p ON p.periodo_id = pe.id AND p.aula_id = $1
+      GROUP BY pe.id
+      ORDER BY pe.anio, pe.mes`,
+    [aula.id],
+  );
+  res.json(rows);
 });
 
 // GET /api/aulas/:id/estudiantes

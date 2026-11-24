@@ -1,27 +1,33 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/public-sans';
+@import '@fontsource-variable/plus-jakarta-sans';
 
-/* Paleta: solo modo claro, una familia (verde azulado) con un acento. */
+/* Paleta: solo modo claro, una familia (verde) con un acento. */
 :root {
-  --fondo: #f5f7f5;
+  --fondo: #f2f5f3;
   --superficie: #ffffff;
-  --superficie-2: #edf1ee;
-  --borde: #d6ddd8;
-  --texto: #16201b;
-  --texto-suave: #4c5a53;
+  --superficie-2: #f0f4f1;
+  --borde: #e0e7e2;
+  --texto: #14201a;
+  --texto-suave: #56655d;
   --acento: #0f6b52;
   --acento-hover: #0b5742;
   --acento-texto: #ffffff;
-  --acento-suave: #dff0e8;
+  --acento-suave: #e2f1e9;
   --acento-suave-texto: #0a4a39;
   --peligro: #a8321c;
   --peligro-suave: #fbe9e5;
   --foco: #0f6b52;
+
+  /* Zonas: escala ordenada del mismo verde (validada para daltonismo) */
+  --zona-destacada: #0f6b52;
+  --zona-avance: #22a06f;
+  --zona-impulso: #8fd8b0;
+
+  --sombra: 0 1px 2px rgb(20 32 26 / 0.04), 0 4px 16px rgb(20 32 26 / 0.05);
 }
 
-
 @theme inline {
-  --font-sans: 'Public Sans Variable', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   --color-fondo: var(--fondo);
   --color-superficie: var(--superficie);
   --color-superficie-2: var(--superficie-2);
@@ -35,6 +41,10 @@
   --color-acento-suave-texto: var(--acento-suave-texto);
   --color-peligro: var(--peligro);
   --color-peligro-suave: var(--peligro-suave);
+  --color-zona-destacada: var(--zona-destacada);
+  --color-zona-avance: var(--zona-avance);
+  --color-zona-impulso: var(--zona-impulso);
+  --shadow-tarjeta: var(--sombra);
 }
 
 html {
@@ -57,11 +67,18 @@ body {
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 0.45);
+  background: rgb(20 32 26 / 0.4);
 }
 
 input[type='number'] {
   font-variant-numeric: tabular-nums;
+}
+
+/* Tarjeta base usada en todas las pantallas */
+@utility tarjeta {
+  background: var(--superficie);
+  border-radius: 1.25rem;
+  box-shadow: var(--sombra);
 }
 
 @media (prefers-reduced-motion: reduce) {

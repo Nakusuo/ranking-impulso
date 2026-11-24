@@ -10,6 +10,21 @@ export const nombreMesTitulo = (p) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 export const nombreNivel = (n) => (n === 'PRIMARIA' ? 'Primaria' : 'Secundaria');
+/** Número con un decimal y coma decimal: 16,0 */
+export const uno = (n) => Number(n).toFixed(1).replace('.', ',');
+export const iniciales = (nombre = '') =>
+  nombre
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+export const fechaHoy = () => {
+  const d = new Date();
+  return `${DIAS[d.getDay()].charAt(0).toUpperCase() + DIAS[d.getDay()].slice(1)}, ${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+};
 
 /** Pide datos a la API y devuelve { datos, error, cargando, recargar }. */
 export function useApi(ruta) {
@@ -44,7 +59,7 @@ export function Boton({ variante = 'secundario', cargando = false, className = '
     <button
       {...props}
       disabled={disabled || cargando}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${estilosBoton[variante]} ${className}`}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full border px-5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${estilosBoton[variante]} ${className}`}
     >
       {cargando && <Giro />}
       {children}
@@ -63,7 +78,7 @@ export function Campo({ etiqueta, error, ayuda, id, className = '', ...props }) 
         {...props}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error ? `${id}-error` : ayuda ? `${id}-ayuda` : undefined}
-        className={`block min-h-10 w-full rounded-lg border bg-superficie px-3 text-base text-texto placeholder:text-texto-suave/70 ${error ? 'border-peligro' : 'border-borde'}`}
+        className={`block min-h-11 w-full rounded-xl border bg-superficie px-3.5 text-base text-texto placeholder:text-texto-suave/70 ${error ? 'border-peligro' : 'border-borde'}`}
       />
       {error ? (
         <p id={`${id}-error`} className="mt-1 text-sm text-peligro">
@@ -95,7 +110,7 @@ export function Cargando({ texto = 'Cargando' }) {
 
 export function CajaError({ error, alReintentar }) {
   return (
-    <div role="alert" className="rounded-lg border border-peligro/40 bg-peligro-suave p-4 text-sm">
+    <div role="alert" className="rounded-2xl border border-peligro/30 bg-peligro-suave p-4 text-sm">
       <p className="font-semibold text-peligro">No se pudo cargar la información</p>
       <p className="mt-1 text-texto">{error?.message}</p>
       {alReintentar && (
@@ -109,18 +124,41 @@ export function CajaError({ error, alReintentar }) {
 
 /* ---------- Zonas ---------- */
 
+// El color identifica la zona, pero siempre va junto a su nombre escrito.
 export const ZONAS = {
-  DESTACADA: { nombre: 'Destacada', clase: 'bg-acento text-acento-texto border-transparent' },
-  AVANCE: { nombre: 'Avance', clase: 'bg-superficie text-texto-suave border-borde' },
-  IMPULSO: { nombre: 'Impulso', clase: 'bg-acento-suave text-acento-suave-texto border-transparent' },
+  DESTACADA: { nombre: 'Destacada', color: 'var(--zona-destacada)', punto: 'bg-zona-destacada' },
+  AVANCE: { nombre: 'Avance', color: 'var(--zona-avance)', punto: 'bg-zona-avance' },
+  IMPULSO: { nombre: 'Impulso', color: 'var(--zona-impulso)', punto: 'bg-zona-impulso' },
 };
+export const ORDEN_ZONAS = ['DESTACADA', 'AVANCE', 'IMPULSO'];
 
 export function EtiquetaZona({ zona }) {
   const z = ZONAS[zona];
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${z.clase}`}>
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-superficie-2 py-1 pl-2 pr-2.5 text-xs font-semibold text-texto">
+      <span className={`size-2 rounded-full ${z.punto}`} aria-hidden />
       {z.nombre}
     </span>
+  );
+}
+
+/** Grupo de botones tipo píldora para filtrar */
+export function Filtros({ opciones, valor, alCambiar, etiqueta }) {
+  return (
+    <div role="group" aria-label={etiqueta} className="inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-superficie p-1 shadow-tarjeta">
+      {opciones.map((o) => (
+        <button
+          key={o.valor}
+          onClick={() => alCambiar(o.valor)}
+          aria-pressed={valor === o.valor}
+          className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors ${
+            valor === o.valor ? 'bg-acento text-acento-texto' : 'text-texto-suave hover:text-texto'
+          }`}
+        >
+          {o.texto}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -143,25 +181,25 @@ export function Modal({ abierto, alCerrar, titulo, children, ancho = 'max-w-lg' 
         alCerrar();
       }}
       aria-labelledby="modal-titulo"
-      className={`m-auto w-[calc(100%-2rem)] ${ancho} rounded-xl border border-borde bg-superficie p-0 text-texto shadow-xl`}
+      className={`m-auto w-[calc(100%-2rem)] ${ancho} rounded-3xl border-0 bg-superficie p-0 text-texto shadow-2xl`}
     >
       {abierto && (
         <div className="flex max-h-[90dvh] flex-col">
-          <div className="flex items-center justify-between gap-4 border-b border-borde px-5 py-4">
+          <div className="flex items-center justify-between gap-4 border-b border-borde px-6 py-4">
             <h2 id="modal-titulo" className="text-lg font-semibold">
               {titulo}
             </h2>
             <button
               onClick={alCerrar}
               aria-label="Cerrar"
-              className="grid size-9 place-items-center rounded-lg text-texto-suave hover:bg-superficie-2"
+              className="grid size-9 place-items-center rounded-full text-texto-suave hover:bg-superficie-2"
             >
               <svg viewBox="0 0 20 20" className="size-5" aria-hidden>
                 <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
               </svg>
             </button>
           </div>
-          <div className="overflow-y-auto px-5 py-4">{children}</div>
+          <div className="overflow-y-auto px-6 py-5">{children}</div>
         </div>
       )}
     </dialog>
@@ -202,7 +240,7 @@ export function AvisoProvider({ children }) {
         {aviso && (
           <div
             key={aviso.id}
-            className={`pointer-events-auto rounded-lg border px-4 py-3 text-sm font-medium shadow-lg ${
+            className={`pointer-events-auto rounded-full border px-5 py-3 text-sm font-medium shadow-lg ${
               aviso.tipo === 'error' ? 'border-peligro/40 bg-peligro-suave text-peligro' : 'border-borde bg-superficie text-texto'
             }`}
           >

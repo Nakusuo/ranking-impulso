@@ -42,69 +42,92 @@ export default function Login() {
   };
 
   return (
-    <div className="grid min-h-dvh place-items-center px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center gap-3">
-          <img src="/icono.svg" alt="" className="size-10" />
-          <div>
-            <h1 className="text-2xl font-bold">Ranking Impulso</h1>
-            <p className="text-sm text-texto-suave">Acceso para tutores y dirección</p>
+    <div className="grid min-h-dvh place-items-center p-4 sm:p-8">
+      <div className="tarjeta grid w-full max-w-5xl overflow-hidden lg:grid-cols-[1.1fr_1fr]">
+        {/* Panel con una captura real del sistema */}
+        <section className="hidden flex-col justify-between bg-acento-suave p-10 lg:flex">
+          <div className="flex items-center gap-2.5">
+            <img src="/icono.svg" alt="" className="size-9" />
+            <span className="text-lg font-bold text-acento-suave-texto">Ranking Impulso</span>
           </div>
-        </div>
-
-        <form onSubmit={enviar} noValidate className="rounded-xl border border-borde bg-superficie p-6 shadow-sm">
-          <h2 className="mb-4 text-lg font-semibold">Iniciar sesión</h2>
-          {(error || aviso) && (
-            <p role="alert" className="mb-4 rounded-lg bg-peligro-suave px-3 py-2 text-sm text-peligro">
-              {error || aviso}
+          <div className="my-8">
+            <h2 className="text-2xl font-bold leading-snug text-acento-suave-texto">
+              El ranking del aula sirve para decidir qué apoyo necesita cada estudiante.
+            </h2>
+            <p className="mt-3 text-sm text-acento-suave-texto/80">
+              Cada mes el tutor registra notas, hábitos y convivencia. El sistema calcula el índice, el puesto y la zona de
+              cada estudiante.
             </p>
-          )}
-          <div className="space-y-4">
-            <Campo
-              id="email"
-              etiqueta="Correo"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <Campo
-              id="password"
-              etiqueta="Contraseña"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
           </div>
-          <Boton type="submit" variante="primario" cargando={enviando} className="mt-6 w-full">
-            Ingresar
-          </Boton>
-        </form>
+          <img
+            src="/captura-ranking.png"
+            alt="Pantalla del ranking de un aula con la distribución por zonas"
+            className="w-full rounded-2xl shadow-xl ring-1 ring-black/5"
+          />
+        </section>
 
-        {mostrarDemo && (
-          <div className="mt-4 rounded-xl border border-borde bg-superficie p-4 text-sm">
-            <p className="font-semibold">Cuentas de prueba</p>
-            <p className="mb-2 text-texto-suave">Contraseña de todas: Impulso2026</p>
-            <ul className="space-y-1">
-              {CUENTAS_DEMO.map((c) => (
-                <li key={c.email}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmail(c.email);
-                      setPassword('Impulso2026');
-                    }}
-                    className="w-full rounded-lg px-2 py-1.5 text-left hover:bg-superficie-2"
-                  >
-                    <span className="block font-medium">{c.email}</span>
-                    <span className="block text-texto-suave">{c.rol}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+        <section className="p-6 sm:p-10">
+          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+            <img src="/icono.svg" alt="" className="size-9" />
+            <span className="text-lg font-bold">Ranking Impulso</span>
           </div>
-        )}
+          <h1 className="text-2xl font-bold">Iniciar sesión</h1>
+          <p className="mt-1 text-sm text-texto-suave">Acceso para tutores y dirección</p>
+
+          <form onSubmit={enviar} noValidate className="mt-6">
+            {(error || aviso) && (
+              <p role="alert" className="mb-4 rounded-xl bg-peligro-suave px-4 py-3 text-sm text-peligro">
+                {error || aviso}
+              </p>
+            )}
+            <div className="space-y-4">
+              <Campo
+                id="email"
+                etiqueta="Correo"
+                type="email"
+                autoComplete="username"
+                placeholder="nombre@impulso.edu.pe"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <Campo
+                id="password"
+                etiqueta="Contraseña"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            <Boton type="submit" variante="primario" cargando={enviando} className="mt-6 min-h-12 w-full">
+              Ingresar
+            </Boton>
+          </form>
+
+          {mostrarDemo && (
+            <div className="mt-8 border-t border-borde pt-6 text-sm">
+              <p className="font-semibold">Cuentas de prueba</p>
+              <p className="text-texto-suave">Toca una para llenar el formulario. Contraseña: Impulso2026</p>
+              <ul className="mt-3 space-y-1">
+                {CUENTAS_DEMO.map((c) => (
+                  <li key={c.email}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail(c.email);
+                        setPassword('Impulso2026');
+                      }}
+                      className="w-full rounded-xl px-3 py-2 text-left hover:bg-superficie-2"
+                    >
+                      <span className="block font-medium">{c.email}</span>
+                      <span className="block text-xs text-texto-suave">{c.rol}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

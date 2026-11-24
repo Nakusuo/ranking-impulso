@@ -1,37 +1,142 @@
-import { Link, Navigate, Outlet, Route, Routes } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch, useSearchParams } from 'react-router';
 import { RutaPrivada, useAuth } from './auth.jsx';
-import { Boton } from './components/ui.jsx';
+import { fechaHoy, iniciales, useApi } from './components/ui.jsx';
+import { IconoCerrar, IconoInicio, IconoMenu, IconoSalir } from './components/Iconos.jsx';
+import { SECCIONES_AULA } from './components/secciones.js';
 import Login from './pages/Login.jsx';
-import Aulas from './pages/Aulas.jsx';
+import Inicio from './pages/Inicio.jsx';
 import AulaLayout from './pages/AulaLayout.jsx';
 import Ranking from './pages/Ranking.jsx';
 import Registros from './pages/Registros.jsx';
 import Estudiantes from './pages/Estudiantes.jsx';
 
-function Marco() {
-  const { usuario, cerrarSesion } = useAuth();
+function Enlace({ to, Icono, children, end }) {
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-borde bg-superficie">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <Link to="/" className="flex items-center gap-2 font-bold">
-            <img src="/icono.svg" alt="" className="size-7" />
-            <span>Ranking Impulso</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right text-sm leading-tight sm:block">
-              <p className="font-semibold">{usuario.nombre}</p>
-              <p className="text-texto-suave">{usuario.rol === 'DIRECTOR' ? 'Dirección' : 'Tutoría de aula'}</p>
-            </div>
-            <Boton variante="secundario" onClick={cerrarSesion}>
-              Cerrar sesión
-            </Boton>
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${
+          isActive ? 'bg-acento-suave text-acento-suave-texto' : 'text-texto-suave hover:bg-superficie-2 hover:text-texto'
+        }`
+      }
+    >
+      <Icono />
+      {children}
+    </NavLink>
+  );
+}
+
+function MenuLateral({ alNavegar }) {
+  const { cerrarSesion } = useAuth();
+  const [params] = useSearchParams();
+  const enAula = useMatch('/aulas/:aulaId/*');
+  const aulaId = enAula?.params.aulaId;
+  const { datos } = useApi('/aulas');
+  const aula = datos?.aulas.find((a) => String(a.id) === aulaId);
+  const periodo = params.get('periodo');
+
+  return (
+    <nav aria-label="Menú principal" className="flex h-full flex-col" onClick={(e) => e.target.closest('a') && alNavegar?.()}>
+      <Link to="/" className="mb-8 flex items-center gap-2.5 px-2">
+        <img src="/icono.svg" alt="" className="size-9" />
+        <span className="text-lg font-bold">Ranking Impulso</span>
+      </Link>
+
+      <div className="space-y-1">
+        <Enlace to="/" Icono={IconoInicio} end>
+          Inicio
+        </Enlace>
+      </div>
+
+      {aulaId && (
+        <div className="mt-6">
+          <div className="mb-2 px-3">
+            <p className="text-sm font-bold">{aula ? `Aula ${aula.nombre}` : 'Aula'}</p>
+            {aula && <p className="text-xs text-texto-suave">{aula.nivel === 'PRIMARIA' ? 'Primaria' : 'Secundaria'}</p>}
+          </div>
+          <div className="space-y-1">
+            {SECCIONES_AULA.map(({ ruta, texto, Icono }) => (
+              <Enlace key={ruta} to={`/aulas/${aulaId}/${ruta}${periodo ? `?periodo=${periodo}` : ''}`} Icono={Icono}>
+                {texto}
+              </Enlace>
+            ))}
           </div>
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        <Outlet />
-      </main>
+      )}
+
+      <div className="mt-auto pt-6">
+        <button
+          onClick={cerrarSesion}
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-texto-suave hover:bg-superficie-2 hover:text-texto"
+        >
+          <IconoSalir />
+          Cerrar sesión
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+function Marco() {
+  const { usuario } = useAuth();
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const location = useLocation();
+  useEffect(() => setMenuAbierto(false), [location.pathname]);
+
+  return (
+    <div className="min-h-dvh lg:pl-72">
+      {/* Menú fijo en escritorio */}
+      <aside className="fixed inset-y-4 left-4 hidden w-64 rounded-3xl bg-superficie p-5 shadow-tarjeta lg:block">
+        <MenuLateral />
+      </aside>
+
+      {/* Menú desplegable en celular */}
+      {menuAbierto && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button aria-label="Cerrar menú" className="absolute inset-0 bg-texto/40" onClick={() => setMenuAbierto(false)} />
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] bg-superficie p-5 shadow-2xl">
+            <button
+              onClick={() => setMenuAbierto(false)}
+              aria-label="Cerrar menú"
+              className="absolute right-3 top-4 grid size-10 place-items-center rounded-full text-texto-suave hover:bg-superficie-2"
+            >
+              <IconoCerrar />
+            </button>
+            <MenuLateral alNavegar={() => setMenuAbierto(false)} />
+          </aside>
+        </div>
+      )}
+
+      <div className="mx-auto max-w-6xl px-4 pb-10 lg:px-6">
+        <header className="flex items-center justify-between gap-4 py-4 lg:py-6">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setMenuAbierto(true)}
+              aria-label="Abrir menú"
+              className="grid size-10 place-items-center rounded-full bg-superficie shadow-tarjeta lg:hidden"
+            >
+              <IconoMenu />
+            </button>
+            <p className="hidden text-sm text-texto-suave sm:block">{fechaHoy()}</p>
+          </div>
+          <div className="flex items-center gap-3 rounded-full bg-superficie py-1.5 pl-1.5 pr-4 shadow-tarjeta">
+            <span className="grid size-9 place-items-center rounded-full bg-acento-suave text-sm font-bold text-acento-suave-texto">
+              {iniciales(usuario.nombre)}
+            </span>
+            <span className="text-sm leading-tight">
+              <span className="block font-semibold">{usuario.nombre}</span>
+              <span className="block text-xs text-texto-suave">
+                {usuario.rol === 'DIRECTOR' ? 'Dirección' : 'Tutoría de aula'}
+              </span>
+            </span>
+          </div>
+        </header>
+        <main>
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
@@ -47,7 +152,7 @@ export default function App() {
           </RutaPrivada>
         }
       >
-        <Route index element={<Aulas />} />
+        <Route index element={<Inicio />} />
         <Route path="aulas/:aulaId" element={<AulaLayout />}>
           <Route index element={<Navigate to="ranking" replace />} />
           <Route path="ranking" element={<Ranking />} />

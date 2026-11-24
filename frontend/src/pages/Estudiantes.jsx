@@ -124,23 +124,23 @@ export default function Estudiantes() {
         </Boton>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-borde bg-superficie">
+      <div className="tarjeta overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-superficie-2 text-left text-xs uppercase tracking-wide text-texto-suave">
-            <tr>
-              <th scope="col" className="hidden px-3 py-2.5 sm:table-cell">Código</th>
-              <th scope="col" className="px-3 py-2.5">Estudiante</th>
-              <th scope="col" className="px-3 py-2.5 text-right">
+          <thead className="text-left text-xs text-texto-suave">
+            <tr className="border-b border-borde">
+              <th scope="col" className="hidden px-4 py-3.5 font-semibold sm:table-cell">Código</th>
+              <th scope="col" className="px-4 py-3.5 font-semibold">Estudiante</th>
+              <th scope="col" className="px-3 py-3.5 font-semibold text-right">
                 <span className="sr-only">Acciones</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {filtrados.map((e) => (
-              <tr key={e.id} className="border-t border-borde">
-                <td className="hidden px-3 py-3 tabular-nums text-texto-suave sm:table-cell">{e.codigo}</td>
-                <td className="px-3 py-3">
-                  <span className="font-medium">
+              <tr key={e.id} className="border-b border-borde/70 hover:bg-superficie-2/60">
+                <td className="hidden px-4 py-3 tabular-nums text-texto-suave sm:table-cell">{e.codigo}</td>
+                <td className="px-4 py-3">
+                  <span className="font-semibold">
                     {e.apellidos}, {e.nombres}
                   </span>
                   <span className="block text-xs text-texto-suave sm:hidden">{e.codigo}</span>
