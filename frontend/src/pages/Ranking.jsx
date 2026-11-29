@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import { CajaError, Cargando, EtiquetaZona, Filtros, nombreMes, uno, useApi } from '../components/ui.jsx';
 import { ColumnasImpulso, DonaZonas } from '../components/Graficos.jsx';
+import { FilasPuesto, Podio } from '../components/Podio.jsx';
 
 const pct = (n) => `${Math.round(n * 100)} %`;
 const formatoMejora = (m) => (m == null ? 'Sin dato' : m > 0 ? `+${uno(m)}` : uno(m));
@@ -210,13 +211,27 @@ export default function Ranking() {
           </section>
 
           <aside className="space-y-6">
-            <ListaLateral
-              titulo="Top 5"
-              descripcion="Mayor índice con promedio mayor a 13. Reciben reconocimiento y el rol de mentor."
-              items={top5}
-              vacio="Nadie cumple los requisitos este mes."
-              render={(e) => <span className="font-bold tabular-nums">{uno(e.indice)}</span>}
-            />
+            <section className="tarjeta p-5">
+              <h2 className="font-bold">Top 5</h2>
+              <p className="mt-0.5 text-xs text-texto-suave">
+                Mayor índice con promedio mayor a 13. Reciben reconocimiento y el rol de mentor.
+              </p>
+              {top5.length === 0 ? (
+                <p className="mt-4 text-sm text-texto-suave">Nadie cumple los requisitos este mes.</p>
+              ) : (
+                <div className="mt-5">
+                  <Podio
+                    etiqueta={`Podio de ${mes}`}
+                    estudiantes={top5.map((e) => ({ id: e.id, nombre: nombreCorto(e), detalle: `Índice ${uno(e.indice)}` }))}
+                  />
+                  <FilasPuesto
+                    desde={4}
+                    estudiantes={top5.slice(3).map((e) => ({ id: e.id, nombre: nombreCorto(e), indice: e.indice }))}
+                    render={(e) => <span className="font-bold tabular-nums">{uno(e.indice)}</span>}
+                  />
+                </div>
+              )}
+            </section>
             <ListaLateral
               titulo="Top mejora"
               descripcion={

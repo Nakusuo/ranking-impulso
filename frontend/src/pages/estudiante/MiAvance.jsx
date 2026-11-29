@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
-import { CajaError, Cargando, EtiquetaZona, nombreMes, uno } from '../../components/ui.jsx';
+import { CajaError, Cargando, ZONAS, iniciales, nombreMes, uno } from '../../components/ui.jsx';
+import { FilasPuesto, Podio } from '../../components/Podio.jsx';
 import { ColumnasPromedio } from '../../components/Graficos.jsx';
 import { ESTADO_META } from '../../components/secciones.js';
 import { ESTILO_META, SelectorMes, useMiAvance } from './comun.jsx';
@@ -14,12 +15,13 @@ function mensajeZona(zona, tutor) {
   return 'Este mes aún no tienes tu evaluación completa.';
 }
 
+/** Un dato dentro de la franja "Mi posición" (fondo de acento, texto blanco). */
 function Dato({ etiqueta, valor, detalle }) {
   return (
-    <div className="tarjeta p-5">
-      <p className="text-sm text-texto-suave">{etiqueta}</p>
-      <p className="mt-0.5 text-2xl font-bold tabular-nums">{valor}</p>
-      {detalle && <p className="mt-0.5 text-xs text-texto-suave">{detalle}</p>}
+    <div className="min-w-0">
+      <dt className="text-sm text-acento-texto/80">{etiqueta}</dt>
+      <dd className="text-xl font-bold tabular-nums">{valor}</dd>
+      {detalle && <dd className="text-xs text-acento-texto/80">{detalle}</dd>}
     </div>
   );
 }
@@ -47,27 +49,41 @@ export default function MiAvance() {
         <SelectorMes periodos={periodos} periodo={periodo} alElegir={elegirPeriodo} />
       </section>
 
-      <section aria-label={`Tu resumen de ${mes}`} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <div className="tarjeta p-5">
-          <p className="text-sm text-texto-suave">Tu zona</p>
-          <div className="mt-2">{actual ? <EtiquetaZona zona={actual.zona} /> : <span className="text-sm">Sin evaluar</span>}</div>
-          {actual?.superacion && <p className="mt-2 text-xs font-semibold text-acento">Saliste de la Zona Impulso</p>}
+      <section
+        aria-label={`Tu posición en ${mes}`}
+        className="tarjeta flex flex-col gap-5 bg-acento p-5 text-acento-texto sm:flex-row sm:items-center sm:gap-8 sm:p-6"
+      >
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-acento-suave text-lg font-bold text-acento-suave-texto">
+            {iniciales(`${estudiante.nombres} ${estudiante.apellidos}`)}
+          </span>
+          <div>
+            <p className="font-bold leading-tight">{estudiante.nombres}</p>
+            <p className="text-sm text-acento-texto/80">{mes}</p>
+          </div>
         </div>
-        <Dato
-          etiqueta="Promedio del mes"
-          valor={actual ? uno(actual.promedio) : 'Sin datos'}
-          detalle={actual?.mejora != null ? `${actual.mejora >= 0 ? 'Subiste' : 'Bajaste'} ${uno(Math.abs(actual.mejora))} desde el mes anterior` : null}
-        />
-        {muestraPuesto ? (
+        <dl className="grid flex-1 grid-cols-2 gap-4 lg:grid-cols-4">
           <Dato
-            etiqueta="Puesto en tu aula"
-            valor={actual ? `${actual.puesto} de ${actual.evaluados}` : 'Sin datos'}
-            detalle={actual ? `Índice Impulso ${uno(actual.indice)}` : null}
+            etiqueta="Zona"
+            valor={actual ? ZONAS[actual.zona].nombre : 'Sin evaluar'}
+            detalle={actual?.superacion ? 'Saliste de la Zona Impulso' : null}
           />
-        ) : (
-          <Dato etiqueta="Metas logradas" valor={metas.filter((m) => m.estado === 'LOGRADA').length} detalle="En todo el año" />
-        )}
-        <Dato etiqueta="Beneficios ganados" valor={beneficios.length} detalle={`${beneficiosMes.length} en ${mes.split(' ')[0]}`} />
+          <Dato
+            etiqueta="Promedio"
+            valor={actual ? uno(actual.promedio) : 'Sin datos'}
+            detalle={actual?.mejora != null ? `${actual.mejora >= 0 ? 'Subiste' : 'Bajaste'} ${uno(Math.abs(actual.mejora))}` : null}
+          />
+          {muestraPuesto ? (
+            <Dato
+              etiqueta="Puesto"
+              valor={actual ? `${actual.puesto} de ${actual.evaluados}` : 'Sin datos'}
+              detalle={actual ? `Índice ${uno(actual.indice)}` : null}
+            />
+          ) : (
+            <Dato etiqueta="Metas logradas" valor={metas.filter((m) => m.estado === 'LOGRADA').length} detalle="En el año" />
+          )}
+          <Dato etiqueta="Beneficios" valor={beneficios.length} detalle={`${beneficiosMes.length} este mes`} />
+        </dl>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -169,14 +185,14 @@ export default function MiAvance() {
         )}
         <section className="tarjeta p-6">
           <h2 className="font-bold">Top 5 de tu aula</h2>
-          <ol className="mt-3 space-y-1.5 text-sm">
-            {top5.map((e, i) => (
-              <li key={i} className="flex items-center gap-3">
-                <span className="grid size-6 place-items-center rounded-full bg-superficie-2 text-xs font-bold">{i + 1}</span>
-                {e.nombres} {e.apellido}
-              </li>
-            ))}
-          </ol>
+          {top5.length === 0 ? (
+            <p className="mt-3 text-sm text-texto-suave">Aún no hay Top 5 este mes.</p>
+          ) : (
+            <div className="mt-5">
+              <Podio etiqueta="Podio de tu aula" estudiantes={top5.map((e, i) => ({ id: i, nombre: `${e.nombres} ${e.apellido}` }))} />
+              <FilasPuesto desde={4} estudiantes={top5.slice(3).map((e, i) => ({ id: i, nombre: `${e.nombres} ${e.apellido}` }))} />
+            </div>
+          )}
         </section>
         <section className="tarjeta p-6">
           <h2 className="font-bold">Los que más mejoraron</h2>
