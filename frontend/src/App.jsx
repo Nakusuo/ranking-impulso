@@ -7,14 +7,16 @@ import {
   IconoCerrar,
   IconoCursos,
   IconoAsistencia,
+  IconoCorreccion,
   IconoInicio,
   IconoLibreta,
   IconoMensaje,
   IconoMenu,
   IconoNotas,
+  IconoRefuerzo,
   IconoSalir,
 } from './components/Iconos.jsx';
-import { SECCIONES_ADMIN, SECCIONES_AULA, textoRol } from './components/secciones.js';
+import { SECCIONES_ADMIN, SECCIONES_AULA, SECCIONES_DIRECCION, esDireccion, textoRol } from './components/secciones.js';
 import Login from './pages/Login.jsx';
 import Inicio from './pages/Inicio.jsx';
 import AulaLayout from './pages/AulaLayout.jsx';
@@ -42,8 +44,15 @@ import AdminCursos from './pages/admin/Cursos.jsx';
 import AdminAulas from './pages/admin/Aulas.jsx';
 import AdminPersonal from './pages/admin/Personal.jsx';
 import CambioAnio from './pages/admin/CambioAnio.jsx';
+import Panel from './pages/direccion/Panel.jsx';
+import AvanceNotas from './pages/direccion/AvanceNotas.jsx';
+import Auditoria from './pages/direccion/Auditoria.jsx';
+import CursoAula from './pages/docente/CursoAula.jsx';
+import FichaEstudiante from './pages/docente/FichaEstudiante.jsx';
+import Reforzamiento from './pages/docente/Reforzamiento.jsx';
+import Observaciones from './pages/Observaciones.jsx';
 
-function Enlace({ to, Icono, children, end }) {
+function Enlace({ to, Icono, children, end, cuenta }) {
   return (
     <NavLink
       to={to}
@@ -55,13 +64,20 @@ function Enlace({ to, Icono, children, end }) {
       }
     >
       <Icono />
-      {children}
+      <span className="flex-1">{children}</span>
+      {cuenta > 0 && (
+        <span className="rounded-full bg-rosa px-2 py-0.5 text-xs font-bold tabular-nums text-texto">
+          {cuenta}
+          <span className="sr-only"> pendientes</span>
+        </span>
+      )}
     </NavLink>
   );
 }
 
 /** Secciones del aula abierta (solo tutor y dirección). */
 function MenuAula() {
+  const { usuario } = useAuth();
   const [params] = useSearchParams();
   const enAula = useMatch('/aulas/:aulaId/*');
   const aulaId = enAula?.params.aulaId;
@@ -80,7 +96,12 @@ function MenuAula() {
       </div>
       <div className="space-y-1">
         {SECCIONES_AULA.map(({ ruta, texto, Icono }) => (
-          <Enlace key={ruta} to={`/aulas/${aulaId}/${ruta}${periodo ? `?periodo=${periodo}` : ''}`} Icono={Icono}>
+          <Enlace
+            key={ruta}
+            to={`/aulas/${aulaId}/${ruta}${periodo ? `?periodo=${periodo}` : ''}`}
+            Icono={Icono}
+            cuenta={ruta === 'observaciones' && aula?.tutor_id === usuario.id ? usuario.observacionesSinLeer : 0}
+          >
             {texto}
           </Enlace>
         ))}
@@ -93,7 +114,8 @@ function MenuLateral({ alNavegar }) {
   const { usuario, cerrarSesion } = useAuth();
   const rol = usuario.rol;
   // Un docente puede ser tutor de un aula, dictar cursos, o ambas cosas (en primaria es lo común)
-  const veInicio = rol === 'DIRECTOR' || usuario.esTutor;
+  const direccion = esDireccion(usuario);
+  const veInicio = direccion || usuario.esTutor;
   const dictaCursos = rol === 'DOCENTE' && (usuario.dictaCursos || !usuario.esTutor);
 
   return (
@@ -140,7 +162,12 @@ function MenuLateral({ alNavegar }) {
                 Mis cursos
               </Enlace>
             )}
-            {(rol === 'DIRECTOR' || usuario.esTutor || usuario.dictaCursos) && (
+            {rol === 'DOCENTE' && usuario.dictaCursos && (
+              <Enlace to="/reforzamiento" Icono={IconoRefuerzo}>
+                Reforzamiento
+              </Enlace>
+            )}
+            {(direccion || usuario.esTutor || usuario.dictaCursos) && (
               <Enlace to="/asistencia" Icono={IconoAsistencia}>
                 Asistencia
               </Enlace>
@@ -151,12 +178,30 @@ function MenuLateral({ alNavegar }) {
 
       {veInicio && <MenuAula />}
 
+      {direccion && (
+        <div className="mt-6">
+          <p className="mb-2 px-3 text-sm font-bold">Seguimiento</p>
+          <div className="space-y-1">
+            {SECCIONES_DIRECCION.map(({ ruta, texto, Icono }) => (
+              <Enlace key={ruta} to={ruta} Icono={Icono}>
+                {texto}
+              </Enlace>
+            ))}
+            {rol === 'SUBDIRECTOR' && (
+              <Enlace to="/admin/correcciones" Icono={IconoCorreccion} cuenta={usuario.correccionesPendientes}>
+                Correcciones
+              </Enlace>
+            )}
+          </div>
+        </div>
+      )}
+
       {rol === 'DIRECTOR' && (
         <div className="mt-6">
           <p className="mb-2 px-3 text-sm font-bold">Administración</p>
           <div className="space-y-1">
             {SECCIONES_ADMIN.map(({ ruta, texto, Icono }) => (
-              <Enlace key={ruta} to={ruta} Icono={Icono}>
+              <Enlace key={ruta} to={ruta} Icono={Icono} cuenta={ruta === '/admin/correcciones' ? usuario.correccionesPendientes : 0}>
                 {texto}
               </Enlace>
             ))}
@@ -253,9 +298,10 @@ function SoloRoles({ roles, children }) {
 }
 
 // El tutor es un DOCENTE: la API revisa además que el aula sea suya.
-const GESTION = ['DOCENTE', 'DIRECTOR'];
-const PROFESORES = ['DOCENTE', 'DIRECTOR'];
+const GESTION = ['DOCENTE', 'DIRECTOR', 'SUBDIRECTOR'];
+const PROFESORES = ['DOCENTE', 'DIRECTOR', 'SUBDIRECTOR'];
 const DIRECCION = ['DIRECTOR'];
+const SEGUIMIENTO = ['DIRECTOR', 'SUBDIRECTOR'];
 
 export default function App() {
   return (
@@ -271,6 +317,12 @@ export default function App() {
         <Route index element={<InicioPorRol />} />
         <Route path="cursos" element={<SoloRoles roles={PROFESORES}><MisCursos /></SoloRoles>} />
         <Route path="cursos/:aulaId/:cursoId" element={<SoloRoles roles={PROFESORES}><RegistroNotas /></SoloRoles>} />
+        <Route path="cursos/:aulaId/:cursoId/aula" element={<SoloRoles roles={PROFESORES}><CursoAula /></SoloRoles>} />
+        <Route path="cursos/:aulaId/:cursoId/estudiantes/:estudianteId" element={<SoloRoles roles={PROFESORES}><FichaEstudiante /></SoloRoles>} />
+        <Route path="reforzamiento" element={<SoloRoles roles={['DOCENTE']}><Reforzamiento /></SoloRoles>} />
+        <Route path="panel" element={<SoloRoles roles={SEGUIMIENTO}><Panel /></SoloRoles>} />
+        <Route path="avance-notas" element={<SoloRoles roles={SEGUIMIENTO}><AvanceNotas /></SoloRoles>} />
+        <Route path="auditoria" element={<SoloRoles roles={SEGUIMIENTO}><Auditoria /></SoloRoles>} />
         <Route path="asistencia" element={<SoloRoles roles={PROFESORES}><Asistencia /></SoloRoles>} />
         <Route path="mi-libreta" element={<SoloRoles roles={['ESTUDIANTE']}><MiLibreta /></SoloRoles>} />
         <Route path="familia/:id" element={<SoloRoles roles={['APODERADO']}><Hijo /></SoloRoles>} />
@@ -287,13 +339,14 @@ export default function App() {
           <Route path="beneficios" element={<Beneficios />} />
           <Route path="estudiantes" element={<Estudiantes />} />
           <Route path="familias" element={<Familias />} />
+          <Route path="observaciones" element={<Observaciones />} />
         </Route>
         <Route path="admin/colegio" element={<SoloRoles roles={DIRECCION}><AdminColegio /></SoloRoles>} />
         <Route path="admin/cursos" element={<SoloRoles roles={DIRECCION}><AdminCursos /></SoloRoles>} />
         <Route path="admin/aulas" element={<SoloRoles roles={DIRECCION}><AdminAulas /></SoloRoles>} />
         <Route path="admin/personal" element={<SoloRoles roles={DIRECCION}><AdminPersonal /></SoloRoles>} />
         <Route path="admin/familias" element={<SoloRoles roles={DIRECCION}><AdminFamilias /></SoloRoles>} />
-        <Route path="admin/correcciones" element={<SoloRoles roles={DIRECCION}><Correcciones /></SoloRoles>} />
+        <Route path="admin/correcciones" element={<SoloRoles roles={SEGUIMIENTO}><Correcciones /></SoloRoles>} />
         <Route path="admin/cambio-de-anio" element={<SoloRoles roles={DIRECCION}><CambioAnio /></SoloRoles>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

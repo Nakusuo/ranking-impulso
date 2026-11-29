@@ -16,6 +16,8 @@ import estudianteRoutes from './routes/estudiante.js';
 import adminRoutes from './routes/admin.js';
 import asistenciaRoutes from './routes/asistencia.js';
 import familiaRoutes from './routes/familia.js';
+import direccionRoutes from './routes/direccion.js';
+import docenteRoutes from './routes/docente.js';
 import { anioDeConsulta, periodosDelAnio } from './services/anio.js';
 import { idSchema } from './validacion.js';
 
@@ -60,12 +62,18 @@ app.use('/api', requiereAuth);
 
 // Permisos por rol, según el prefijo de la ruta.
 // El tutor es un docente: cada ruta revisa además que el aula sea suya (obtenerAulaPermitida).
-const personal = requiereRol('DOCENTE', 'DIRECTOR');
+const personal = requiereRol('DOCENTE', 'DIRECTOR', 'SUBDIRECTOR');
 app.use(['/api/aulas', '/api/estudiantes', '/api/registros', '/api/beneficios', '/api/metas'], personal);
 app.use(['/api/mis-cursos', '/api/pruebas', '/api/registro-notas', '/api/tipos-evaluacion', '/api/correcciones', '/api/asistencia'], personal);
+app.use(['/api/reforzamiento', '/api/observaciones'], personal);
+app.use('/api/direccion', requiereRol('DIRECTOR', 'SUBDIRECTOR'));
 app.use(['/api/mi-avance', '/api/mi-libreta'], requiereRol('ESTUDIANTE'));
 app.use('/api/familia', requiereRol('APODERADO'));
-app.use('/api/admin', requiereRol('DIRECTOR'));
+// Las correcciones de notas también las decide la subdirección (solo las de su nivel)
+const soloDirector = requiereRol('DIRECTOR');
+app.use('/api/admin', (req, res, next) =>
+  req.path.startsWith('/correcciones') && req.usuario.rol === 'SUBDIRECTOR' ? next() : soloDirector(req, res, next),
+);
 
 app.use('/api/admin', adminRoutes); // datos del colegio, año escolar, cursos, aulas y personal
 app.use('/api/aulas', aulasRoutes); // tutor y dirección
@@ -76,6 +84,8 @@ app.use('/api', pruebasRoutes); // /mis-cursos, /pruebas, /registro-notas, /corr
 app.use('/api', asistenciaRoutes); // /asistencia
 app.use('/api', estudianteRoutes); // /mi-avance, /mi-libreta
 app.use('/api', familiaRoutes); // /familia (apoderados)
+app.use('/api/direccion', direccionRoutes); // panel del colegio, notas atrasadas y auditoría
+app.use('/api', docenteRoutes); // /mis-cursos/:aula/:curso/..., /reforzamiento, /observaciones
 
 // GET /api/cursos?nivel=PRIMARIA|SECUNDARIA
 app.get('/api/cursos', async (req, res) => {

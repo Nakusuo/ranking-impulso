@@ -2,14 +2,15 @@
 -- Se borra y se vuelve a crear todo cada vez que se ejecuta `npm run db:setup`.
 -- Cada colegio tiene su propia instalación (su propia base de datos).
 
-DROP TABLE IF EXISTS mensajes_leidos, mensajes, vinculos_familia, correcciones, asistencias, tipos_evaluacion, metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
+DROP TABLE IF EXISTS observaciones, auditoria_notas, mensajes_leidos, mensajes, vinculos_familia, correcciones, asistencias, tipos_evaluacion, metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
   notas, registros_mensuales, periodos, tramos, cursos, matriculas, estudiantes, aulas, anios_escolares,
   colegio, usuarios CASCADE;
 DROP TYPE IF EXISTS rol_usuario, nivel_educativo, estado_decision, estado_meta, tipo_beneficio,
-  estado_anio, tipo_tramo, estado_estudiante, resultado_anio, estado_asistencia, estado_correccion;
+  estado_anio, tipo_tramo, estado_estudiante, resultado_anio, estado_asistencia, estado_correccion, origen_cambio_nota, tipo_observacion;
 
 -- El tutor es un DOCENTE con un aula a su cargo (aulas.tutor_id): no es un rol aparte.
-CREATE TYPE rol_usuario AS ENUM ('DIRECTOR', 'DOCENTE', 'ESTUDIANTE', 'APODERADO');
+-- SUBDIRECTOR: ve todo lo de un solo nivel (usuarios.nivel), sin la configuración del colegio.
+CREATE TYPE rol_usuario AS ENUM ('DIRECTOR', 'SUBDIRECTOR', 'DOCENTE', 'ESTUDIANTE', 'APODERADO');
 CREATE TYPE nivel_educativo AS ENUM ('PRIMARIA', 'SECUNDARIA');
 CREATE TYPE estado_decision AS ENUM ('APROBADO', 'DESCARTADO');
 CREATE TYPE estado_meta AS ENUM ('EN_CURSO', 'LOGRADA', 'NO_LOGRADA');
@@ -20,6 +21,8 @@ CREATE TYPE estado_estudiante AS ENUM ('ACTIVO', 'RETIRADO', 'EGRESADO');
 CREATE TYPE resultado_anio AS ENUM ('PROMOVIDO', 'REPITE', 'RETIRADO', 'EGRESADO');
 CREATE TYPE estado_asistencia AS ENUM ('PRESENTE', 'TARDE', 'FALTA', 'JUSTIFICADA');
 CREATE TYPE estado_correccion AS ENUM ('PENDIENTE', 'APROBADA', 'RECHAZADA');
+CREATE TYPE origen_cambio_nota AS ENUM ('REGISTRO', 'CORRECCION', 'ELIMINACION');
+CREATE TYPE tipo_observacion AS ENUM ('ACADEMICA', 'CONDUCTA', 'POSITIVA');
 
 /* ---------- El colegio (una sola fila) ---------- */
 
@@ -45,10 +48,12 @@ CREATE TABLE usuarios (
   telefono              VARCHAR(20),
   password_hash         VARCHAR(100) NOT NULL,
   rol                   rol_usuario  NOT NULL,
+  nivel                 nivel_educativo,                         -- solo subdirección: el nivel que ve
   activo                BOOLEAN      NOT NULL DEFAULT true,   -- inactivo: no puede entrar
   debe_cambiar_password BOOLEAN      NOT NULL DEFAULT false,  -- contraseña temporal
   creado_en             TIMESTAMPTZ  NOT NULL DEFAULT now(),
-  CHECK (email IS NOT NULL OR dni IS NOT NULL)
+  CHECK (email IS NOT NULL OR dni IS NOT NULL),
+  CHECK ((rol = 'SUBDIRECTOR') = (nivel IS NOT NULL))
 );
 
 /* ---------- Año escolar ---------- */
@@ -195,6 +200,25 @@ CREATE TABLE correcciones (
 -- Un solo pedido pendiente por nota
 CREATE UNIQUE INDEX un_correccion_pendiente ON correcciones (prueba_id, estudiante_id) WHERE estado = 'PENDIENTE';
 
+-- Auditoría: cada nota que se pone, cambia o quita, con quién y cuándo. Guarda copia del aula, el curso
+-- y la evaluación para que el historial siga legible aunque la evaluación se borre.
+CREATE TABLE auditoria_notas (
+  id               BIGSERIAL PRIMARY KEY,
+  prueba_id        INTEGER  REFERENCES pruebas(id) ON DELETE SET NULL,
+  aula_id          INTEGER  NOT NULL REFERENCES aulas(id) ON DELETE CASCADE,
+  curso_id         INTEGER  NOT NULL REFERENCES cursos(id),
+  estudiante_id    INTEGER  NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  fecha_evaluacion DATE     NOT NULL,
+  tema             VARCHAR(120) NOT NULL,
+  nota_anterior    SMALLINT CHECK (nota_anterior BETWEEN 0 AND 20),  -- null: no tenía nota
+  nota_nueva       SMALLINT CHECK (nota_nueva BETWEEN 0 AND 20),     -- null: se quitó
+  origen           origen_cambio_nota NOT NULL,
+  correccion_id    INTEGER  REFERENCES correcciones(id) ON DELETE SET NULL,
+  usuario_id       INTEGER  REFERENCES usuarios(id),
+  creado_en        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (nota_anterior IS DISTINCT FROM nota_nueva)
+);
+
 /* ---------- Asistencia diaria (la pasa el tutor o un profesor del aula) ---------- */
 
 CREATE TABLE asistencias (
@@ -252,6 +276,20 @@ CREATE TABLE mensajes_leidos (
   PRIMARY KEY (mensaje_id, usuario_id)
 );
 
+-- Observaciones de un profesor sobre un estudiante, para que las lea el tutor del aula
+CREATE TABLE observaciones (
+  id            SERIAL PRIMARY KEY,
+  estudiante_id INTEGER      NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  aula_id       INTEGER      NOT NULL REFERENCES aulas(id) ON DELETE CASCADE,
+  curso_id      INTEGER      REFERENCES cursos(id),            -- null: no es de un curso en particular
+  autor_id      INTEGER      REFERENCES usuarios(id),
+  tipo          tipo_observacion NOT NULL DEFAULT 'ACADEMICA',
+  texto         VARCHAR(600) NOT NULL,
+  creado_en     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+  leida_en      TIMESTAMPTZ,                                   -- cuando el tutor la marcó como leída
+  leida_por     INTEGER      REFERENCES usuarios(id)
+);
+
 /* ---------- Beneficios e impulsos ---------- */
 
 -- Catálogo: qué beneficios existen (las reglas que los proponen están en services/beneficios.js)
@@ -301,3 +339,8 @@ CREATE INDEX idx_notas_prueba_estudiante ON notas_prueba(estudiante_id);
 CREATE INDEX idx_asignaciones_docente ON asignaciones(docente_id);
 CREATE INDEX idx_metas_estudiante ON metas(estudiante_id);
 CREATE INDEX idx_decisiones_estudiante ON decisiones_beneficio(estudiante_id);
+CREATE INDEX idx_auditoria_aula ON auditoria_notas(aula_id, creado_en DESC);
+CREATE INDEX idx_auditoria_estudiante ON auditoria_notas(estudiante_id);
+CREATE INDEX idx_auditoria_fecha ON auditoria_notas(creado_en DESC);
+CREATE INDEX idx_observaciones_aula ON observaciones(aula_id, creado_en DESC);
+CREATE INDEX idx_observaciones_estudiante ON observaciones(estudiante_id);

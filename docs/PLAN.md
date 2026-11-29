@@ -259,7 +259,7 @@ Objetivo: que un colegio lo use todo el año con notas 100 % digitales, que los 
 | 1. Configuración del colegio y del año | HU-02 configurar colegio, año, bimestres o trimestres y cursos; HU-03 aulas y tutores; HU-04 profesores por curso; HU-05 importar estudiantes desde Excel; HU-06 cerrar el año y pasar de grado | Programada |
 | 2. Notas y asistencia digitales | HU-07 tipos de evaluación con peso; HU-08 registro rápido tipo Excel; HU-09 asistencia diaria; HU-10 libreta del bimestre (AD/A/B/C); HU-11 cierre del bimestre con correcciones autorizadas; HU-12 exportar para el SIAGIE | Programada |
 | 3. Portal de padres | HU-14 ver notas, asistencia y avance de su hijo; HU-16 impulsos y cómo ayudar en casa; HU-17 libreta en PDF; HU-18 mensajes del tutor; HU-19 vincular apoderados | Programada |
-| 4. Panel de dirección y vista del docente | HU-20 panel del colegio; HU-21 comparar aulas, grados y cursos; HU-22 notas atrasadas por docente; HU-23 subdirección por nivel; HU-25 auditoría de cambios de notas; HU-26 a HU-29 el docente ve sus aulas, la ficha del estudiante, quién va mal y deja observaciones | Pendiente |
+| 4. Panel de dirección y vista del docente | HU-20 panel del colegio; HU-21 comparar aulas, grados y cursos; HU-22 notas atrasadas por docente; HU-23 subdirección por nivel; HU-25 auditoría de cambios de notas; HU-26 a HU-29 el docente ve sus aulas, la ficha del estudiante, quién va mal y deja observaciones | Programada |
 | 5. Automatizaciones | HU-30 alertas tempranas; HU-31 cierre mensual automático; HU-32 pendientes en el inicio; HU-33 mentoría con seguimiento; HU-34 recuperar contraseña y cambio en el primer ingreso | Pendiente |
 
 Decisiones de la Parte 1:
@@ -281,3 +281,13 @@ Decisiones de la Parte 3:
 - La familia ve lo mismo que el estudiante (mismo servicio `services/portal.js`), sin nombres de otros estudiantes, más la asistencia y consejos para casa.
 - La libreta en PDF usa la impresión del navegador ("Guardar como PDF") con estilos de impresión: no suma librerías y sirve igual para imprimirla en papel.
 - Los mensajes van del colegio a las familias, con aviso de leído. Las respuestas de la familia quedan fuera por ahora.
+
+Decisiones de la Parte 4:
+
+- La subdirección es un rol propio (`SUBDIRECTOR`) con un nivel (`usuarios.nivel`). Ve como la dirección, pero solo las aulas, el panel, el avance de notas, la auditoría y las correcciones de su nivel. Ve las notas sin editarlas y no entra a la configuración del colegio.
+- La API lee el usuario de la base en cada petición (rol, nivel y si sigue activo). Así una cuenta desactivada pierde el acceso al instante, sin esperar a que venza su token (era un pendiente de la Parte 1).
+- El panel del colegio calcula las zonas con el ranking de cada aula (el Top 5 es por aula) y pondera el promedio por la cantidad de evaluados. Compara por aula, por grado (juntando secciones) y por curso.
+- Notas atrasadas: un curso está atrasado si pasan más de 10 días sin una evaluación nueva, e incompleto si una evaluación del mes deja sin nota a más de la décima parte del aula (las faltas a una prueba son normales).
+- Auditoría: cada nota que se pone, cambia o quita queda en `auditoria_notas` con quién y cuándo, dentro de la misma transacción que la guarda. Guarda copia del aula, el curso y el tema, para que el historial siga legible aunque la evaluación se borre. Los datos de prueba anotan las notas de noviembre.
+- Reforzamiento por curso: urgente si el promedio del mes en el curso es C (menor que 10,5); refuerzo si es de 13 o menos (la misma línea de la Zona Impulso) o si bajó 2 puntos o más respecto al mes anterior. Se puede ajustar en `services/seguimiento.js`.
+- Las observaciones van del profesor al tutor del aula (académica, conducta o logro). Solo el tutor las marca como leídas; la familia no las ve.

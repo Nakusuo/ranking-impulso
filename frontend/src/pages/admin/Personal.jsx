@@ -17,10 +17,16 @@ import {
   useAviso,
 } from '../../components/ui.jsx';
 
-const ROL = { DIRECTOR: 'Dirección', DOCENTE: 'Docente' };
+const ROL = { DIRECTOR: 'Dirección', SUBDIRECTOR: 'Subdirección', DOCENTE: 'Docente' };
+const NIVEL = { PRIMARIA: 'primaria', SECUNDARIA: 'secundaria' };
 
 function FormPersona({ persona, alGuardar, alCerrar }) {
-  const [v, setV] = useState({ nombre: persona?.nombre ?? '', email: persona?.email ?? '', rol: persona?.rol ?? 'DOCENTE' });
+  const [v, setV] = useState({
+    nombre: persona?.nombre ?? '',
+    email: persona?.email ?? '',
+    rol: persona?.rol ?? 'DOCENTE',
+    nivel: persona?.nivel ?? 'PRIMARIA',
+  });
   const [errores, setErrores] = useState({});
   const [error, setError] = useState(null);
   const [guardando, setGuardando] = useState(false);
@@ -57,8 +63,16 @@ function FormPersona({ persona, alGuardar, alCerrar }) {
       <Selector id="rol" etiqueta="Rol" value={v.rol} onChange={(e) => setV((p) => ({ ...p, rol: e.target.value }))}
         ayuda="Para que un docente sea tutor, asígnale un aula en Aulas y profesores.">
         <option value="DOCENTE">Docente</option>
+        <option value="SUBDIRECTOR">Subdirección (ve un solo nivel)</option>
         <option value="DIRECTOR">Dirección (acceso a todo el colegio)</option>
       </Selector>
+      {v.rol === 'SUBDIRECTOR' && (
+        <Selector id="nivel" etiqueta="Nivel que verá" value={v.nivel} error={errores.nivel} onChange={(e) => setV((p) => ({ ...p, nivel: e.target.value }))}
+          ayuda="Verá el panel, las aulas, el avance de notas y las correcciones de ese nivel. No cambia la configuración del colegio.">
+          <option value="PRIMARIA">Primaria</option>
+          <option value="SECUNDARIA">Secundaria</option>
+        </Selector>
+      )}
       {!persona && <p className="text-sm text-texto-suave">Se creará con una contraseña temporal que verás al guardar.</p>}
       <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
         <Boton type="button" onClick={alCerrar}>
@@ -98,7 +112,7 @@ export default function Personal() {
       } else {
         await api(`/admin/personal/${persona.id}`, {
           method: 'PUT',
-          body: { nombre: persona.nombre, email: persona.email, rol: persona.rol, activo: !persona.activo },
+          body: { nombre: persona.nombre, email: persona.email, rol: persona.rol, nivel: persona.nivel, activo: !persona.activo },
         });
         avisar(persona.activo ? `${persona.nombre} ya no puede entrar` : `${persona.nombre} puede volver a entrar`);
         recargar();
@@ -113,7 +127,7 @@ export default function Personal() {
 
   return (
     <div className="space-y-6">
-      <Cabecera titulo="Personal" descripcion="Las cuentas de la dirección y de los docentes. Un docente puede ser tutor de un aula y dictar cursos.">
+      <Cabecera titulo="Personal" descripcion="Las cuentas de la dirección, la subdirección y los docentes. Un docente puede ser tutor de un aula y dictar cursos.">
         <Boton variante="primario" onClick={() => setFormulario({ persona: null })}>
           Nueva cuenta
         </Boton>
@@ -141,7 +155,10 @@ export default function Personal() {
                   <span className="font-semibold">{p.nombre}</span>
                   <span className="block break-all text-xs text-texto-suave">{p.email}</span>
                   <span className="mt-1 flex flex-wrap gap-1.5">
-                    <span className="rounded-full bg-superficie-2 px-2 py-0.5 text-xs font-semibold">{ROL[p.rol]}</span>
+                    <span className="rounded-full bg-superficie-2 px-2 py-0.5 text-xs font-semibold">
+                      {ROL[p.rol]}
+                      {p.rol === 'SUBDIRECTOR' && ` de ${NIVEL[p.nivel]}`}
+                    </span>
                     {!p.activo && <span className="rounded-full bg-peligro-suave px-2 py-0.5 text-xs font-semibold text-peligro">Desactivada</span>}
                   </span>
                 </td>

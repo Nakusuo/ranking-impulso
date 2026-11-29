@@ -311,12 +311,20 @@ export default function RegistroNotas() {
             <h1 className="text-3xl font-bold">{info.curso}</h1>
             <p className="text-sm text-texto-suave">Profesor(a): {info.docente ?? 'sin asignar'}</p>
           </div>
-          {editable && (
-            <Boton variante="primario" onClick={() => setFormEval({ evaluacion: null })}>
-              <IconoMas />
-              Nueva evaluación
-            </Boton>
-          )}
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={`/cursos/${aulaId}/${info.cursoId}/aula`}
+              className="inline-flex min-h-10 items-center rounded-full border border-borde bg-superficie px-5 text-sm font-semibold hover:bg-superficie-2"
+            >
+              Ver estudiantes del aula
+            </Link>
+            {editable && (
+              <Boton variante="primario" onClick={() => setFormEval({ evaluacion: null })}>
+                <IconoMas />
+                Nueva evaluación
+              </Boton>
+            )}
+          </div>
         </div>
       </div>
 

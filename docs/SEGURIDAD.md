@@ -39,6 +39,7 @@ sequenceDiagram
 - Si falla, el mensaje es el mismo para correo o contraseña incorrectos, para no revelar qué cuentas existen.
 - El token se firma con `JWT_SECRET` (64 caracteres aleatorios, solo en las variables de Vercel) y vence en 8 horas.
 - El middleware `requiereAuth` ([`middleware/auth.js`](../backend/src/middleware/auth.js)) protege **todas** las rutas bajo `/api`, excepto login y health. Verifica la firma y el vencimiento; si el token venció responde "La sesión expiró".
+- Además lee el usuario de la base en cada petición: el rol, el nivel (subdirección) y si la cuenta sigue activa salen de ahí, no del token. Así, desactivar una cuenta o cambiarle el rol corta su acceso al instante, sin esperar a que el token venza.
 
 ### En el front-end
 
@@ -55,9 +56,10 @@ Tener un token válido no basta. Hay dos controles más:
 
 | Rutas | Roles |
 |---|---|
-| `/aulas`, `/estudiantes`, `/registros`, `/beneficios`, `/metas` | `DOCENTE` (solo si es tutor del aula), `DIRECTOR` |
-| `/mis-cursos`, `/pruebas` | `DOCENTE`, `DIRECTOR` |
-| `/admin/*` | `DIRECTOR` |
+| `/aulas`, `/estudiantes`, `/registros`, `/beneficios`, `/metas` | `DOCENTE` (solo si es tutor del aula), `DIRECTOR`, `SUBDIRECTOR` |
+| `/mis-cursos`, `/pruebas`, `/reforzamiento`, `/observaciones` | `DOCENTE`, `DIRECTOR`, `SUBDIRECTOR` |
+| `/direccion/*` | `DIRECTOR`, `SUBDIRECTOR` |
+| `/admin/*` | `DIRECTOR` (las correcciones, también `SUBDIRECTOR`) |
 | `/mi-avance`, `/mi-libreta` | `ESTUDIANTE` |
 | `/familia/*` | `APODERADO` |
 
@@ -69,6 +71,8 @@ Tener un token válido no basta. Hay dos controles más:
 | `DOCENTE` | Registrar y corregir pruebas de los cursos que tiene asignados (`asignaciones`) |
 | `ESTUDIANTE` | Ver solo sus propios datos (`estudiantes.usuario_id`), y en primaria sin su número de puesto |
 | `APODERADO` | Ver solo a sus hijos (`vinculos_familia`) y los mensajes para ellos; nunca el ranking del aula ni nombres de otros estudiantes |
+| `DOCENTE` | Ver el detalle de las aulas donde enseña (solo sus cursos) y dejar observaciones sobre sus estudiantes; solo el tutor del aula las marca como leídas |
+| `SUBDIRECTOR` | Lo mismo que la dirección pero solo en su nivel (`usuarios.nivel`): aulas, panel, avance de notas, auditoría y correcciones. Ve las notas sin editarlas y no entra a la configuración del colegio |
 | `DIRECTOR` | Todo |
 
 Ejemplos de lo que la API bloquea:
@@ -79,6 +83,10 @@ Ejemplos de lo que la API bloquea:
 | El profesor de Inglés edita una prueba de Matemática | 403 "Solo el profesor del curso puede registrar sus pruebas" |
 | Un profesor que no es tutor pide el ranking de un aula | 403 "No tienes acceso a esta aula" |
 | Un docente entra a `/api/admin/personal` | 403 "Tu rol no tiene acceso a esta sección" |
+| La subdirección de primaria abre un aula de secundaria | 403 "No tienes acceso a esta aula" |
+| La subdirección de primaria aprueba una corrección de secundaria | 403 "Esa corrección es de otro nivel" |
+| Un profesor deja una observación de un curso que no dicta | 403 "Ese curso no lo dictas en esta aula" |
+| Una cuenta desactivada sigue usando su token | 401 "Tu cuenta fue desactivada" (en la siguiente petición) |
 | Alguien cambia una nota de un año ya cerrado | 409 "El año escolar está cerrado" |
 | Entra una cuenta desactivada (docente que se fue, estudiante retirado) | 403 "Tu cuenta está desactivada" |
 | Un estudiante pide `/api/aulas` | 403 "Tu rol no tiene acceso a esta sección" |
@@ -103,4 +111,4 @@ En el front, cada pantalla también está limitada por rol (`SoloRoles` en [`App
 
 ## Datos personales
 
-Los datos de prueba son ficticios. En un uso real, la información de menores se protege según la **Ley 29733 de Protección de Datos Personales**: acceso por rol, consentimiento de los padres y uso solo con fines pedagógicos. El registro de accesos (`auditoria_accesos`) queda como trabajo futuro.
+Los datos de prueba son ficticios. En un uso real, la información de menores se protege según la **Ley 29733 de Protección de Datos Personales**: acceso por rol, consentimiento de los padres y uso solo con fines pedagógicos. Cada cambio de una nota queda en `auditoria_notas` (quién, cuándo, nota anterior y nueva) y la dirección lo consulta en "Auditoría de notas"; nadie puede editar ese historial desde la app. El registro de quién **vio** qué datos (`auditoria_accesos`) queda como trabajo futuro.

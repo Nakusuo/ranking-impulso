@@ -4,6 +4,9 @@ import { HttpError, noEncontrado } from '../errors.js';
 
 const COLUMNAS_ANIO = 'id, anio, mes_inicio AS "mesInicio", mes_fin AS "mesFin", tipo_tramo AS "tipoTramo", estado';
 
+/** Fecha de hoy en Lima "AAAA-MM-DD" (el servidor de Vercel está en UTC). */
+export const hoyLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+
 /** El año escolar en curso (o null si todavía no se activó ninguno). */
 export async function anioActivo() {
   const { rows } = await query(`SELECT ${COLUMNAS_ANIO} FROM anios_escolares WHERE estado = 'ACTIVO'`);

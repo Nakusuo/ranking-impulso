@@ -15,6 +15,8 @@ import {
 } from '../services/anio.js';
 import { SQL_ESTUDIANTES_AULA } from '../services/datosAula.js';
 import { calificacionLiteral, promedioPorTipos, semanaDelMes } from '../services/calificacion.js';
+import { auditarNotas, notasActuales } from '../services/auditoria.js';
+import { reemplazoCompleto } from '../services/seguimiento.js';
 
 // Evaluaciones de cada curso (prueba semanal, tarea, exposición, examen...): las registra el profesor del curso.
 const router = Router();
@@ -201,6 +203,8 @@ router.post('/pruebas', async (req, res) => {
       [d.aulaId, d.cursoId, periodo.id, d.tipoId, semanaDelMes(d.fecha), d.fecha, d.tema, req.usuario.id],
     );
     await reemplazarNotas(client, rows[0].id, notas);
+    const nueva = { id: rows[0].id, aula_id: d.aulaId, curso_id: d.cursoId, fecha: d.fecha, tema: d.tema };
+    await auditarNotas(client, nueva, new Map(), notas, { usuarioId: req.usuario.id });
     return rows[0];
   });
   req.log.info({ pruebaId: prueba.id, tipoId: d.tipoId }, 'Evaluación registrada');
@@ -222,7 +226,11 @@ router.put('/pruebas/:id', async (req, res) => {
     );
     if (d.notas) {
       await validarEstudiantes(client, prueba.aula_id, d.notas.map((n) => n.estudianteId));
+      const antes = await notasActuales(client, prueba.id);
       await reemplazarNotas(client, prueba.id, d.notas);
+      await auditarNotas(client, { ...prueba, fecha: d.fecha, tema: d.tema }, antes, reemplazoCompleto(antes, d.notas), {
+        usuarioId: req.usuario.id,
+      });
     }
     return rows[0];
   });
@@ -238,6 +246,8 @@ router.patch('/pruebas/:id/notas', async (req, res) => {
   const { notas } = notasCeldaSchema.parse(req.body);
   await transaccion(async (client) => {
     await validarEstudiantes(client, prueba.aula_id, notas.map((n) => n.estudianteId));
+    const antes = await notasActuales(client, prueba.id, notas.map((n) => n.estudianteId));
+    await auditarNotas(client, prueba, antes, notas, { usuarioId: req.usuario.id });
     for (const n of notas) {
       if (n.nota == null) {
         await client.query('DELETE FROM notas_prueba WHERE prueba_id = $1 AND estudiante_id = $2', [prueba.id, n.estudianteId]);
@@ -258,7 +268,13 @@ router.delete('/pruebas/:id', async (req, res) => {
   const { prueba, info } = await leerPrueba(idParam(req), req.usuario, { editar: true });
   exigirAnioAbierto(info.anio_estado);
   await exigirTramoAbierto(prueba.periodo_id);
-  await query('DELETE FROM pruebas WHERE id = $1', [prueba.id]);
+  await transaccion(async (client) => {
+    // Las notas de la evaluación borrada quedan en la auditoría como quitadas
+    const antes = await notasActuales(client, prueba.id);
+    const quitadas = [...antes.keys()].map((estudianteId) => ({ estudianteId, nota: null }));
+    await auditarNotas(client, prueba, antes, quitadas, { usuarioId: req.usuario.id, origen: 'ELIMINACION' });
+    await client.query('DELETE FROM pruebas WHERE id = $1', [prueba.id]);
+  });
   req.log.info({ pruebaId: prueba.id }, 'Evaluación eliminada');
   res.status(204).end();
 });

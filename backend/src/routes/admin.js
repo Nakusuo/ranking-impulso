@@ -6,8 +6,10 @@ import { idParam, idSchema } from '../validacion.js';
 import { anioActivo, anioDeConsulta, exigirAnioAbierto, obtenerAnio } from '../services/anio.js';
 import { aulaDestino, dividirEnTramos, resultadoPorDefecto, validarTramos } from '../services/escolar.js';
 import { generarPassword, hashPassword } from '../services/cuentas.js';
+import { auditarNotas, notasActuales } from '../services/auditoria.js';
+import { nivelDeAcceso, veNivel } from '../middleware/auth.js';
 
-// Administración del colegio: solo la dirección.
+// Administración del colegio: solo la dirección (las correcciones también la subdirección, de su nivel).
 const router = Router();
 
 const mes = z.coerce.number().int().min(1, 'Mes de 1 a 12').max(12, 'Mes de 1 a 12');
@@ -519,23 +521,28 @@ router.put('/aulas/:id/asignaciones', async (req, res) => {
 
 /* ---------- Personal: dirección y docentes ---------- */
 
-const personalSchema = z.object({
-  nombre: z.string().trim().min(3, 'Mínimo 3 caracteres').max(120),
-  email: z.email('Correo inválido').trim().toLowerCase(),
-  rol: z.enum(['DIRECTOR', 'DOCENTE']),
-  activo: z.boolean().optional(),
-});
+const ROLES_PERSONAL = "('DIRECTOR', 'SUBDIRECTOR', 'DOCENTE')";
+const personalSchema = z
+  .object({
+    nombre: z.string().trim().min(3, 'Mínimo 3 caracteres').max(120),
+    email: z.email('Correo inválido').trim().toLowerCase(),
+    rol: z.enum(['DIRECTOR', 'SUBDIRECTOR', 'DOCENTE']),
+    nivel: nivel.optional().nullable(), // solo la subdirección
+    activo: z.boolean().optional(),
+  })
+  .refine((p) => p.rol !== 'SUBDIRECTOR' || p.nivel, { message: 'Elige el nivel que verá la subdirección', path: ['nivel'] })
+  .transform((p) => ({ ...p, nivel: p.rol === 'SUBDIRECTOR' ? p.nivel : null }));
 
 // GET /api/admin/personal → dirección y docentes, con lo que tienen a cargo en el año activo
 router.get('/personal', async (req, res) => {
   const anio = await anioActivo();
   const { rows } = await query(
-    `SELECT u.id, u.nombre, u.email, u.rol, u.activo,
+    `SELECT u.id, u.nombre, u.email, u.rol, u.nivel, u.activo,
             (SELECT string_agg(a.nombre || ' ' || initcap(a.nivel::text), ', ' ORDER BY a.nivel, a.grado, a.seccion)
                FROM aulas a WHERE a.tutor_id = u.id AND a.anio_id = $1) AS "tutorDe",
             (SELECT count(*)::int FROM asignaciones asg JOIN aulas a ON a.id = asg.aula_id
               WHERE asg.docente_id = u.id AND a.anio_id = $1) AS cursos
-       FROM usuarios u WHERE u.rol IN ('DIRECTOR', 'DOCENTE')
+       FROM usuarios u WHERE u.rol IN ${ROLES_PERSONAL}
       ORDER BY u.activo DESC, u.rol, u.nombre`,
     [anio?.id ?? 0],
   );
@@ -547,9 +554,9 @@ router.post('/personal', async (req, res) => {
   const p = personalSchema.parse(req.body);
   const password = generarPassword();
   const { rows } = await query(
-    `INSERT INTO usuarios (nombre, email, password_hash, rol, debe_cambiar_password)
-     VALUES ($1, $2, $3, $4, true) RETURNING id, nombre, email, rol, activo`,
-    [p.nombre, p.email, await hashPassword(password), p.rol],
+    `INSERT INTO usuarios (nombre, email, password_hash, rol, nivel, debe_cambiar_password)
+     VALUES ($1, $2, $3, $4, $5, true) RETURNING id, nombre, email, rol, nivel, activo`,
+    [p.nombre, p.email, await hashPassword(password), p.rol, p.nivel],
   );
   req.log.info({ usuarioId: rows[0].id, rol: p.rol }, 'Cuenta de personal creada');
   res.status(201).json({ ...rows[0], password });
@@ -558,14 +565,15 @@ router.post('/personal', async (req, res) => {
 router.put('/personal/:id', async (req, res) => {
   const id = idParam(req);
   const p = personalSchema.parse(req.body);
-  const { rows: antes } = await query("SELECT rol FROM usuarios WHERE id = $1 AND rol IN ('DIRECTOR', 'DOCENTE')", [id]);
+  const { rows: antes } = await query(`SELECT rol FROM usuarios WHERE id = $1 AND rol IN ${ROLES_PERSONAL}`, [id]);
   if (!antes[0]) throw noEncontrado('Usuario');
   if (id === req.usuario.id && (p.rol !== 'DIRECTOR' || p.activo === false)) {
     throw new HttpError(409, 'No puedes quitarte tu propio acceso de dirección');
   }
   const { rows } = await query(
-    'UPDATE usuarios SET nombre = $1, email = $2, rol = $3, activo = $4 WHERE id = $5 RETURNING id, nombre, email, rol, activo',
-    [p.nombre, p.email, p.rol, p.activo ?? true, id],
+    `UPDATE usuarios SET nombre = $1, email = $2, rol = $3, nivel = $4, activo = $5 WHERE id = $6
+     RETURNING id, nombre, email, rol, nivel, activo`,
+    [p.nombre, p.email, p.rol, p.nivel, p.activo ?? true, id],
   );
   req.log.info({ usuarioId: id, activo: rows[0].activo }, 'Cuenta de personal actualizada');
   res.json(rows[0]);
@@ -577,7 +585,7 @@ router.post('/personal/:id/restablecer', async (req, res) => {
   const password = generarPassword();
   const { rows } = await query(
     `UPDATE usuarios SET password_hash = $1, debe_cambiar_password = true
-      WHERE id = $2 AND rol IN ('DIRECTOR', 'DOCENTE') RETURNING email`,
+      WHERE id = $2 AND rol IN ${ROLES_PERSONAL} RETURNING email`,
     [await hashPassword(password), id],
   );
   if (!rows[0]) throw noEncontrado('Usuario');
@@ -679,10 +687,10 @@ router.get('/correcciones', async (req, res) => {
        JOIN estudiantes e ON e.id = co.estudiante_id
        LEFT JOIN usuarios sol ON sol.id = co.solicitada_por
        LEFT JOIN usuarios dec ON dec.id = co.decidida_por
-      WHERE co.estado = $1
+      WHERE co.estado = $1 AND ($2::nivel_educativo IS NULL OR a.nivel = $2)
       ORDER BY co.solicitada_en ${estado === 'PENDIENTE' ? 'ASC' : 'DESC'}
       LIMIT 200`,
-    [estado],
+    [estado, nivelDeAcceso(req.usuario)],
   );
   res.json(rows);
 });
@@ -697,10 +705,23 @@ router.put('/correcciones/:id', async (req, res) => {
   const id = idParam(req);
   const d = decisionCorreccionSchema.parse(req.body);
   const resultado = await transaccion(async (client) => {
-    const { rows } = await client.query("SELECT * FROM correcciones WHERE id = $1 AND estado = 'PENDIENTE' FOR UPDATE", [id]);
+    const { rows } = await client.query(
+      `SELECT co.*, p.aula_id, p.curso_id, p.fecha, p.tema, a.nivel
+         FROM correcciones co JOIN pruebas p ON p.id = co.prueba_id JOIN aulas a ON a.id = p.aula_id
+        WHERE co.id = $1 AND co.estado = 'PENDIENTE' FOR UPDATE OF co`,
+      [id],
+    );
     const co = rows[0];
     if (!co) throw new HttpError(409, 'La corrección no existe o ya fue decidida');
+    if (!veNivel(req.usuario, co.nivel)) throw new HttpError(403, 'Esa corrección es de otro nivel');
     if (d.estado === 'APROBADA') {
+      const antes = await notasActuales(client, co.prueba_id, [co.estudiante_id]);
+      const prueba = { id: co.prueba_id, aula_id: co.aula_id, curso_id: co.curso_id, fecha: co.fecha, tema: co.tema };
+      await auditarNotas(client, prueba, antes, [{ estudianteId: co.estudiante_id, nota: co.nota_nueva }], {
+        usuarioId: req.usuario.id,
+        origen: 'CORRECCION',
+        correccionId: co.id,
+      });
       if (co.nota_nueva == null) {
         await client.query('DELETE FROM notas_prueba WHERE prueba_id = $1 AND estudiante_id = $2', [co.prueba_id, co.estudiante_id]);
       } else {

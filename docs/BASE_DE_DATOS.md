@@ -35,13 +35,18 @@ erDiagram
     estudiantes ||--o{ decisiones_beneficio : "recibe"
     beneficios ||--o{ decisiones_beneficio : "se decide"
     estudiantes ||--o{ metas : "tiene impulsos"
+    pruebas ||--o{ auditoria_notas : "historial de notas"
+    usuarios ||--o{ auditoria_notas : "hizo el cambio"
+    estudiantes ||--o{ observaciones : "sobre"
+    usuarios ||--o{ observaciones : "escribió"
 
     usuarios {
         int id PK
         varchar nombre
         varchar email UK "puede ser null si tiene DNI"
         varchar password_hash "bcrypt"
-        enum rol "DIRECTOR, DOCENTE, ESTUDIANTE, APODERADO"
+        enum rol "DIRECTOR, SUBDIRECTOR, DOCENTE, ESTUDIANTE, APODERADO"
+        enum nivel "solo SUBDIRECTOR: PRIMARIA o SECUNDARIA"
         varchar dni UK "para entrar con DNI"
         varchar telefono
         boolean activo
@@ -197,6 +202,30 @@ erDiagram
         varchar descripcion
         enum estado "EN_CURSO, LOGRADA, NO_LOGRADA"
     }
+    auditoria_notas {
+        bigint id PK
+        int prueba_id FK "null si se borró la evaluación"
+        int aula_id FK
+        int curso_id FK
+        int estudiante_id FK
+        date fecha_evaluacion
+        varchar tema
+        smallint nota_anterior "null: no tenía"
+        smallint nota_nueva "null: se quitó"
+        enum origen "REGISTRO, CORRECCION, ELIMINACION"
+        int usuario_id FK
+        timestamptz creado_en
+    }
+    observaciones {
+        int id PK
+        int estudiante_id FK
+        int aula_id FK
+        int curso_id FK "null: no es de un curso"
+        int autor_id FK
+        enum tipo "ACADEMICA, CONDUCTA, POSITIVA"
+        varchar texto
+        timestamptz leida_en "cuando la leyó el tutor"
+    }
 ```
 
 | Tabla | Quién la llena |
@@ -206,7 +235,9 @@ erDiagram
 | `pruebas`, `notas_prueba` | El profesor del curso: cada evaluación (prueba, tarea, exposición, examen) y sus notas |
 | `tipos_evaluacion` | La dirección: los tipos y su peso |
 | `asistencias` | El tutor o un profesor del aula, cada día |
-| `correcciones` | El profesor las pide; la dirección las aprueba o rechaza |
+| `correcciones` | El profesor las pide; la dirección (o la subdirección del nivel) las aprueba o rechaza |
+| `auditoria_notas` | La API, sola, cada vez que una nota se pone, cambia o quita (registro, corrección aprobada o evaluación borrada). Nadie la edita |
+| `observaciones` | Un profesor del aula; el tutor las marca como leídas |
 | `vinculos_familia` | La dirección, al registrar o importar apoderados |
 | `mensajes` | El tutor o la dirección; `mensajes_leidos` se llena cuando la familia lo abre |
 | `registros_mensuales` | El tutor, una vez al mes (hábitos y convivencia) |
@@ -228,6 +259,9 @@ erDiagram
 | Un registro por estudiante y mes | `UNIQUE (estudiante_id, periodo_id)` |
 | Un estado de asistencia por estudiante y día | `PRIMARY KEY (estudiante_id, fecha)` en `asistencias` |
 | Un solo pedido de corrección pendiente por nota | Índice único parcial `WHERE estado = 'PENDIENTE'` |
+| La subdirección tiene un nivel, y solo ella | `CHECK ((rol = 'SUBDIRECTOR') = (nivel IS NOT NULL))` |
+| La auditoría solo guarda cambios reales | `CHECK (nota_anterior IS DISTINCT FROM nota_nueva)` |
+| El historial de notas sobrevive a una evaluación borrada | `auditoria_notas` guarda aula, curso, tema y fecha; `prueba_id` pasa a null (`ON DELETE SET NULL`) |
 | Una nota por estudiante en cada prueba | `PRIMARY KEY (prueba_id, estudiante_id)` |
 | Un profesor por curso en cada aula | `UNIQUE (aula_id, curso_id)` en `asignaciones` |
 | Una decisión por beneficio, estudiante y mes | `UNIQUE (estudiante_id, beneficio_codigo, periodo_id)` |
@@ -257,8 +291,8 @@ El **promedio del mes** y la **libreta del bimestre** (de las evaluaciones), la 
 | `alertas` | Avisos tempranos a tutores |
 | `notificaciones` | Envíos por correo y WhatsApp |
 | `historial_ranking` | Foto del ranking al cierre de cada mes |
-| `auditoria_accesos` | Quién vio o cambió qué (Ley 29733) |
+| `auditoria_accesos` | Quién vio qué datos (Ley 29733). Los cambios de notas ya se registran en `auditoria_notas` |
 
 ## Datos de prueba
 
-`backend/db/setup.js` borra todo, ejecuta `schema.sql` y genera datos ficticios con una semilla fija (siempre los mismos): 349 usuarios, el año escolar 2026 (marzo a noviembre, en bimestres), 3150 pruebas con unas 78 mil notas, 2917 registros de hábitos, 4970 decisiones de beneficios y 1692 impulsos. Inserta por lotes con `unnest`, así la carga en Neon tarda unos segundos.
+`backend/db/setup.js` borra todo, ejecuta `schema.sql` y genera datos ficticios con una semilla fija (siempre los mismos): 349 usuarios del colegio más 326 apoderados y una subdirección de primaria, el año escolar 2026 (marzo a noviembre, en bimestres), 3142 pruebas con unas 78 mil notas, 2917 registros de hábitos, 4970 decisiones de beneficios, 1692 impulsos, 6499 entradas de auditoría (las notas de noviembre) y 3 observaciones en 3.° B. Para que el avance de notas tenga casos reales, el tutor de 2.° A de primaria no registró Arte ni Educación Física en noviembre y el profesor de Inglés no registró la semana 3 en 4.° A y 5.° A de secundaria (se quitan al final, sin tocar el azar con semilla). Inserta por lotes con `unnest`, así la carga en Neon tarda unos segundos.

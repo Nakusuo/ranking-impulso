@@ -16,12 +16,13 @@ Cuentas de prueba (contraseña `Impulso2026`):
 
 | Correo | Rol | Qué ve |
 |---|---|---|
-| `docente.matematica@impulso.edu.pe` | Profesor | Sus 6 cursos de Matemática; registra las pruebas semanales |
-| `tutor.secundaria@impulso.edu.pe` | Tutora | Aula 3.° B: notas, hábitos, ranking, beneficios e impulsos |
+| `docente.matematica@impulso.edu.pe` | Profesor | Sus 6 cursos de Matemática: registra notas, ve cada aula, la ficha de cada estudiante y quién necesita reforzamiento |
+| `tutor.secundaria@impulso.edu.pe` | Tutora | Aula 3.° B: notas, hábitos, ranking, beneficios, impulsos y observaciones de los profesores |
 | `tutor.primaria@impulso.edu.pe` | Tutor | Aula 5.° A; además dicta sus cursos (en primaria el tutor enseña casi todo) |
 | `estudiante.secundaria@impulso.edu.pe` | Estudiante | Fernanda, 3.° B, en Zona Impulso y mejorando |
 | `estudiante.primaria@impulso.edu.pe` | Estudiante | 5.° A, Zona Destacada (en primaria no ve su número de puesto) |
-| `director@impulso.edu.pe` | Directora | Las 13 aulas del colegio |
+| `director@impulso.edu.pe` | Directora | Las 13 aulas, el panel del colegio, el avance de notas y la auditoría |
+| `subdireccion.primaria@impulso.edu.pe` | Subdirectora | Lo mismo que la dirección, solo en primaria (sin la configuración del colegio) |
 | DNI `40000261` (o `familia@impulso.edu.pe`) | Familia | Padre de Fernanda (3.° B) y de Alessandro (5.° A) |
 
 ![Ranking de un aula con la distribución por zonas y la evolución mensual](docs/capturas/03-ranking.png)
@@ -40,11 +41,12 @@ flowchart LR
 
 | Rol | Puede |
 |---|---|
-| **Profesor de curso** | Registrar las notas de cada curso que dicta en un registro tipo hoja de cálculo (pruebas, tareas, exposiciones y exámenes, cada tipo con su peso), pasar la asistencia diaria y pedir la corrección de una nota de un bimestre cerrado |
-| **Tutor de aula** | Es un docente con un aula a cargo. Ver las notas de su aula, registrar hábitos y convivencia, ver el ranking, aprobar o descartar beneficios, asignar impulsos (metas cortas), gestionar e importar estudiantes desde Excel |
+| **Profesor de curso** | Registrar las notas de cada curso que dicta en un registro tipo hoja de cálculo (pruebas, tareas, exposiciones y exámenes, cada tipo con su peso), pasar la asistencia diaria y pedir la corrección de una nota de un bimestre cerrado. Ver cada aula donde enseña, la ficha de cada estudiante en su curso, quién necesita reforzamiento, y dejar observaciones para el tutor |
+| **Tutor de aula** | Es un docente con un aula a cargo. Ver las notas de su aula, registrar hábitos y convivencia, ver el ranking, aprobar o descartar beneficios, asignar impulsos (metas cortas), gestionar e importar estudiantes desde Excel, y leer las observaciones de los profesores |
 | **Estudiante** | Ver sus notas, su libreta del bimestre (AD, A, B, C), su asistencia, su promedio mes a mes, su zona, sus impulsos y los beneficios que ganó |
 | **Familia (apoderado)** | Entrar con su DNI y ver a cada hijo: su avance explicado en simple, notas, asistencia, metas, beneficios, consejos para casa, libreta en PDF y mensajes del tutor |
-| **Dirección** | Todo lo del tutor en todas las aulas, consultar años anteriores, y administrar el colegio: datos, año escolar con bimestres o trimestres, cursos, aulas con su tutor y sus profesores, cuentas del personal y el cambio de año (quién pasa de grado) |
+| **Dirección** | Todo lo del tutor en todas las aulas, consultar años anteriores, el panel del colegio (promedio, zonas, evolución y comparación por aula, grado y curso), qué profesores tienen notas atrasadas, la auditoría de quién cambió cada nota, y administrar el colegio: datos, año escolar con bimestres o trimestres, cursos, aulas con su tutor y sus profesores, cuentas del personal y el cambio de año (quién pasa de grado) |
+| **Subdirección** | Lo mismo que la dirección, pero solo en su nivel (primaria o secundaria) y sin la configuración del colegio. Decide las correcciones de notas de su nivel |
 
 Cada colegio usa su propia instalación. Cada año escolar tiene sus aulas y sus matrículas, así el historial de años anteriores se conserva y queda en solo lectura cuando el año cierra.
 
@@ -159,8 +161,10 @@ El detalle de cada carpeta está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
 Todos los nombres son ficticios. `npm run db:setup` genera siempre los mismos datos:
 
 - El colegio I.E. Impulso con el año escolar 2026 (marzo a noviembre, en bimestres).
-- 13 aulas (7 de primaria y 6 de secundaria), 327 estudiantes con su cuenta y DNI ficticio, 13 tutores, 8 profesores de secundaria y una directora.
-- 4 pruebas semanales por curso y mes, de marzo a noviembre de 2026, con temas reales de cada curso (3150 pruebas, unas 78 mil notas).
+- 13 aulas (7 de primaria y 6 de secundaria), 327 estudiantes con su cuenta y DNI ficticio, 13 tutores, 8 profesores de secundaria, una directora y una subdirectora de primaria.
+- 4 pruebas semanales por curso y mes, de marzo a noviembre de 2026, con temas reales de cada curso (3142 pruebas, unas 78 mil notas). Las notas de noviembre ya aparecen en la auditoría.
+- Dos casos de notas atrasadas: el tutor de 2.° A de primaria no registró Arte ni Educación Física en noviembre, y el profesor de Inglés no registró la semana 3 en 4.° A y 5.° A de secundaria.
+- Tres observaciones de profesores para la tutora de 3.° B (dos sin leer).
 - Hábitos y convivencia de cada mes.
 - Tipos de evaluación con su peso (prueba semanal 40, tarea 20, exposición 15, examen bimestral 25). Los bimestres 1 a 3 ya están cerrados y el 4 sigue abierto, para probar las correcciones.
 - Historial de beneficios aprobados o descartados y de impulsos logrados o no, de marzo a octubre, generado con las mismas reglas de la aplicación.

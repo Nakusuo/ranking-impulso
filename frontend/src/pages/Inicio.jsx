@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth.jsx';
+import { esDireccion } from '../components/secciones.js';
 import { CajaError, Cargando, nombreMes, nombreNivel, uno, useApi } from '../components/ui.jsx';
 import { IconoApoyo, IconoEstudiantes, IconoPromedio, IconoRegistro } from '../components/Iconos.jsx';
 
@@ -70,11 +71,11 @@ function TarjetaAula({ aula }) {
 export default function Inicio() {
   const { usuario } = useAuth();
   const [params, setParams] = useSearchParams();
-  const esDirector = usuario.rol === 'DIRECTOR';
+  const esDirector = esDireccion(usuario);
   const anioElegido = params.get('anio');
   const { datos, error, cargando, recargar } = useApi(anioElegido ? `/aulas?anio=${anioElegido}` : '/aulas');
   // La dirección puede revisar años anteriores (solo lectura)
-  const anios = useApi(esDirector ? '/admin/anios' : null);
+  const anios = useApi(usuario.rol === 'DIRECTOR' ? '/admin/anios' : null);
 
   if (cargando && !datos) return <Cargando texto="Cargando resumen" />;
   if (error) return <CajaError error={error} alReintentar={recargar} />;
@@ -115,10 +116,18 @@ export default function Inicio() {
           <h1 className="mt-1 text-3xl font-bold text-acento-suave-texto">{usuario.nombre.split(' ')[0]}</h1>
           <p className="mt-2 max-w-xl text-sm text-acento-suave-texto/80">
             {esDirector
-              ? `Resumen del colegio en ${mes}: ${aulas.length} aulas.${anio.estado === 'CERRADO' ? ` El año ${anio.anio} ya cerró.` : ''}`
+              ? `Resumen ${usuario.rol === 'SUBDIRECTOR' ? `de ${nombreNivel(usuario.nivel).toLowerCase()}` : 'del colegio'} en ${mes}: ${aulas.length} aulas.${anio.estado === 'CERRADO' ? ` El año ${anio.anio} ya cerró.` : ''}`
               : `Resumen de ${aulas.length === 1 ? 'tu aula' : 'tus aulas'} en ${mes}.`}
           </p>
         </div>
+        {esDirector && anio.estado !== 'CERRADO' && (
+          <Link
+            to="/panel"
+            className="inline-flex min-h-11 items-center rounded-full bg-acento px-5 text-sm font-semibold text-acento-texto hover:bg-acento-hover"
+          >
+            {usuario.rol === 'SUBDIRECTOR' ? `Ver panel de ${nombreNivel(usuario.nivel).toLowerCase()}` : 'Ver panel del colegio'}
+          </Link>
+        )}
         {esDirector && consultables.length > 1 && (
           <label className="flex items-center gap-3 text-sm">
             <span className="font-semibold text-acento-suave-texto">Año</span>

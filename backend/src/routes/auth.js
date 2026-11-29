@@ -40,12 +40,9 @@ router.post('/login', async (req, res) => {
   res.json({ token: firmarToken(usuario), usuario: sinActivo(await datosSesion(usuario.id)) });
 });
 
-// GET /api/auth/me → valida el token y devuelve el usuario actual
+// GET /api/auth/me → valida el token y devuelve el usuario actual (requiereAuth ya revisó que siga activo)
 router.get('/me', requiereAuth, async (req, res) => {
-  const usuario = await datosSesion(req.usuario.id);
-  if (!usuario) throw new HttpError(401, 'El usuario ya no existe');
-  if (!usuario.activo) throw new HttpError(401, 'Tu cuenta fue desactivada');
-  res.json(sinActivo(usuario));
+  res.json(sinActivo(await datosSesion(req.usuario.id)));
 });
 
 export default router;

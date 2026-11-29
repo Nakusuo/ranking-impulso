@@ -13,10 +13,12 @@ Además, cada grupo de rutas exige un rol (si no, responde 403 "Tu rol no tiene 
 
 | Rutas | Roles |
 |---|---|
-| `/aulas/*`, `/estudiantes/*`, `/registros/*`, `/beneficios/*`, `/metas/*` | Docente que es tutor (solo su aula) y dirección |
-| `/mis-cursos`, `/pruebas/*`, `/registro-notas`, `/tipos-evaluacion`, `/correcciones` | Docente (solo sus cursos; si es tutor, ve las notas de su aula) y dirección |
-| `/asistencia/*` | Tutor o profesor que dicta en el aula, y dirección |
-| `/admin/*` | Dirección |
+| `/aulas/*`, `/estudiantes/*`, `/registros/*`, `/beneficios/*`, `/metas/*` | Docente que es tutor (solo su aula), dirección y subdirección (solo las aulas de su nivel) |
+| `/mis-cursos`, `/pruebas/*`, `/registro-notas`, `/tipos-evaluacion`, `/correcciones` | Docente (solo sus cursos; si es tutor, ve las notas de su aula), dirección y subdirección (ve sin editar las de su nivel) |
+| `/reforzamiento`, `/observaciones/*` | Docente (sus cursos y las aulas donde enseña) |
+| `/asistencia/*` | Tutor o profesor que dicta en el aula, dirección y subdirección de ese nivel |
+| `/direccion/*` | Dirección (todo el colegio) y subdirección (solo su nivel) |
+| `/admin/*` | Dirección. `/admin/correcciones` también la subdirección, solo las de su nivel |
 | `/mi-avance`, `/mi-libreta` | Estudiante (solo sus datos) |
 | `/familia/*` | Apoderado (solo sus hijos, sin nombres de otros estudiantes) |
 
@@ -94,6 +96,17 @@ Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro c
 | POST | `/admin/apoderados/:id/restablecer` | Nueva contraseña temporal |
 | POST | `/admin/apoderados/importar` | Apoderados y vínculos desde Excel |
 | GET | `/admin/estudiantes?q=` | Buscar estudiantes del año activo para vincularlos |
+| GET | `/direccion/panel?periodo=&nivel=` | Panel del colegio: totales, zonas, evolución y comparación por aula, grado y curso |
+| GET | `/direccion/avance-notas?nivel=` | Por profesor, qué cursos tienen las notas atrasadas o incompletas |
+| GET | `/direccion/auditoria?aula=&curso=&usuario=&q=&origen=&antes=` | Quién cambió qué nota, de lo más reciente a lo más antiguo (50 por página) |
+| GET | `/direccion/auditoria/opciones` | Aulas, cursos y personas para los filtros de la auditoría |
+| GET | `/mis-cursos/:aulaId/:cursoId/aula?periodo=` | El curso en un aula: estudiantes con promedio, cambio, asistencia y reforzamiento |
+| GET | `/mis-cursos/:aulaId/:cursoId/estudiantes/:id` | Ficha del estudiante en el curso: promedio mes a mes, notas del año y observaciones |
+| GET | `/reforzamiento` | Quién necesita reforzamiento en los cursos del docente |
+| POST | `/observaciones` | Observación de un profesor sobre un estudiante, para el tutor |
+| DELETE | `/observaciones/:id` | Borra una observación (solo quien la escribió) |
+| PUT | `/observaciones/:id/leida` | El tutor la marca como leída o sin leer |
+| GET | `/aulas/:id/observaciones?estado=SIN_LEER` | Observaciones de los profesores sobre los estudiantes del aula |
 
 ## Errores
 
@@ -461,6 +474,75 @@ Mismo cuerpo sin `estudianteId` ni `periodoId`.
 Responde 204.
 
 ---
+
+## Dirección y subdirección
+
+La subdirección (`SUBDIRECTOR`) siempre ve solo su nivel, aunque pida otro en `?nivel=`. La dirección ve todo el colegio o el nivel que pida.
+
+### GET /direccion/panel?periodo=9
+
+Sin `?periodo`, el mes en curso del año activo. Solo cuentan los estudiantes con notas y hábitos del mes.
+
+```json
+{
+  "periodo": { "id": 9, "anio": 2026, "mes": 11 },
+  "nivel": null,
+  "nivelFijo": false,
+  "resumen": { "aulas": 13, "estudiantes": 327, "evaluados": 301, "promedio": 14.55,
+               "zonas": { "DESTACADA": 65, "AVANCE": 153, "IMPULSO": 83 }, "asistenciaPct": 90 },
+  "evolucion": [{ "id": 9, "mes": 11, "evaluados": 301, "promedio": 14.55, "en_impulso": 83 }],
+  "aulas": [{ "id": 1, "nombre": "1.° A", "nivel": "PRIMARIA", "evaluados": 20, "promedio": 14.85,
+              "mejora": 0.35, "zonas": { "DESTACADA": 5, "AVANCE": 13, "IMPULSO": 2 }, "asistenciaPct": 90 }],
+  "grados": [{ "nivel": "PRIMARIA", "grado": 5, "secciones": ["A", "B"], "promedio": 14.43 }],
+  "cursos": [{ "id": 1, "nombre": "Comunicación", "promedio": 14.6, "enInicio": 9,
+               "aulas": [{ "aula": "1.° A", "docente": "Gladys Paredes", "promedio": 14.89 }] }]
+}
+```
+
+### GET /direccion/avance-notas
+
+Un curso está **atrasado** si pasan más de 10 días sin una evaluación nueva, e **incompleto** si una evaluación del mes deja sin nota a más de la décima parte del aula (`services/seguimiento.js`). Los profesores con más pendientes salen primero.
+
+```json
+{ "hoy": "2026-11-29", "docentes": [{ "nombre": "Paul Medina", "pendientes": 2, "peor": "ATRASADO",
+  "cursos": [{ "aula": "4.° A", "curso": "Inglés", "estado": "ATRASADO", "diasSinEvaluar": 16,
+               "ultimaFecha": "2026-11-13", "evaluacionesMes": 2, "incompletas": 0 }] }] }
+```
+
+### GET /direccion/auditoria?aula=11&curso=8
+
+`origen` es `REGISTRO` (el profesor la puso o cambió), `CORRECCION` (corrección aprobada por la dirección) o `ELIMINACION` (se borró la evaluación). Para la página siguiente se envía `antes=<siguiente>`.
+
+```json
+{ "cambios": [{ "id": 6502, "creadoEn": "2026-11-29T23:29:03Z", "origen": "CORRECCION",
+                "notaAnterior": 11, "notaNueva": 17, "tema": "Funciones", "aula": "3.° B", "curso": "Matemática",
+                "estudiante": "Fernanda Castro Salazar", "usuario": "Ana Torres" }],
+  "siguiente": 6452 }
+```
+
+## Vista del docente
+
+### GET /mis-cursos/11/8/aula?periodo=9
+
+El profesor del curso, el tutor del aula, la dirección y la subdirección del nivel. `refuerzo.nivel` es `ALTO` (promedio en inicio, C), `MEDIO` (13 o menos, o bajó 2 puntos o más) o `null`.
+
+```json
+{ "info": { "aula": "3.° B", "curso": "Matemática", "esDocente": true },
+  "evaluaciones": [{ "id": 2570, "fecha": "2026-11-06", "tema": "Geometría", "tipo": "Prueba semanal" }],
+  "distribucion": { "AD": 3, "A": 10, "B": 12, "C": 3 },
+  "estudiantes": [{ "id": 261, "nombres": "Fernanda", "promedio": 12.33, "promedioAnterior": 14.5, "literal": "B",
+                    "notas": [11, 15, 11], "asistenciaPct": 74, "observaciones": 1,
+                    "refuerzo": { "nivel": "MEDIO", "motivos": ["Promedio de 13 o menos", "Bajó 2,2 puntos"] } }] }
+```
+
+### POST /observaciones
+
+```json
+{ "estudianteId": 261, "aulaId": 11, "cursoId": 8, "tipo": "ACADEMICA",
+  "texto": "Le cuesta plantear las ecuaciones a partir del problema escrito." }
+```
+
+`tipo`: `ACADEMICA`, `CONDUCTA` o `POSITIVA` (logro). La escribe un profesor que dicta en el aula (solo de sus cursos), el tutor o la dirección. Responde 201 `{ "id": 4 }`. La familia no ve las observaciones.
 
 ## Administración del colegio
 

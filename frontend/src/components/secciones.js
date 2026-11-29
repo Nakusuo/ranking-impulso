@@ -8,7 +8,11 @@ import {
   IconoFamilia,
   IconoLibreta,
   IconoLibro,
+  IconoAtraso,
+  IconoHistorial,
   IconoNotas,
+  IconoObservacion,
+  IconoPanel,
   IconoPersonal,
   IconoRanking,
   IconoRegistro,
@@ -23,6 +27,14 @@ export const SECCIONES_AULA = [
   { ruta: 'beneficios', texto: 'Beneficios', Icono: IconoBeneficio },
   { ruta: 'estudiantes', texto: 'Estudiantes', Icono: IconoEstudiantes },
   { ruta: 'familias', texto: 'Familias', Icono: IconoFamilia },
+  { ruta: 'observaciones', texto: 'Observaciones', Icono: IconoObservacion },
+];
+
+// Seguimiento del colegio (dirección y subdirección)
+export const SECCIONES_DIRECCION = [
+  { ruta: '/panel', texto: 'Panel del colegio', Icono: IconoPanel },
+  { ruta: '/avance-notas', texto: 'Avance de notas', Icono: IconoAtraso },
+  { ruta: '/auditoria', texto: 'Auditoría de notas', Icono: IconoHistorial },
 ];
 
 // Administración del colegio (solo dirección)
@@ -38,13 +50,27 @@ export const SECCIONES_ADMIN = [
 
 export const NOMBRE_ROL = {
   DIRECTOR: 'Dirección',
+  SUBDIRECTOR: 'Subdirección',
   DOCENTE: 'Docente',
   ESTUDIANTE: 'Estudiante',
   APODERADO: 'Familia',
 };
 
 /** Texto del rol bajo el nombre: el tutor es un docente con un aula a cargo. */
-export const textoRol = (u) => (u.rol === 'DOCENTE' && u.esTutor ? 'Docente y tutor(a)' : NOMBRE_ROL[u.rol]);
+export const textoRol = (u) => {
+  if (u.rol === 'DOCENTE' && u.esTutor) return 'Docente y tutor(a)';
+  if (u.rol === 'SUBDIRECTOR') return `Subdirección de ${u.nivel === 'PRIMARIA' ? 'primaria' : 'secundaria'}`;
+  return NOMBRE_ROL[u.rol];
+};
+
+/** Dirección o subdirección: ven el panel del colegio (la subdirección, solo su nivel). */
+export const esDireccion = (u) => u.rol === 'DIRECTOR' || u.rol === 'SUBDIRECTOR';
+
+export const TIPO_OBSERVACION = {
+  ACADEMICA: 'Académica',
+  CONDUCTA: 'Conducta',
+  POSITIVA: 'Logro',
+};
 
 export const TIPO_BENEFICIO = {
   RECONOCIMIENTO: 'Reconocimiento',

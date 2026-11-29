@@ -362,6 +362,35 @@ async function main() {
       if (esDemo && hermano) vinculos.push([id, hermano[0], parentesco]);
     }
 
+    // Subdirección de primaria (Parte 4): va después de los apoderados para no mover los ids de nadie
+    const subdireccionId = siguienteUsuario++;
+
+    // Notas atrasadas para el panel de la dirección (sin usar el azar, así lo demás no cambia):
+    // el tutor de 2.° A de primaria no registró Arte ni Educación Física en noviembre, y el profesor
+    // de Inglés no registró la semana 3 de noviembre en 4.° A y 5.° A de secundaria.
+    const idCurso = (nivel, nombre) => cursos.find((c) => c[1] === nombre && c[2] === nivel)[0];
+    const idAula = (nivel, grado, seccion) => aulas.find((a) => a[2] === nivel && a[3] === grado && a[4] === seccion)[0];
+    const omitir = new Set(
+      pruebas
+        .filter(([, aulaId, cursoId, periodoId, , semana]) =>
+          periodoId === ultimo.id &&
+          ((aulaId === idAula('PRIMARIA', 2, 'A') && [idCurso('PRIMARIA', 'Arte y Cultura'), idCurso('PRIMARIA', 'Educación Física')].includes(cursoId)) ||
+            (semana === 3 && cursoId === idCurso('SECUNDARIA', 'Inglés') && [idAula('SECUNDARIA', 4, 'A'), idAula('SECUNDARIA', 5, 'A')].includes(aulaId))))
+        .map((p) => p[0]),
+    );
+    const pruebasFinal = pruebas.filter((p) => !omitir.has(p[0]));
+    const notasFinal = notasPrueba.filter((n) => !omitir.has(n[0]));
+
+    // Auditoría: las notas de noviembre quedan registradas por quien las puso, el día de la evaluación
+    const datosPrueba = new Map(pruebasFinal.map((p) => [p[0], p]));
+    const auditoria = notasFinal
+      .filter((n) => datosPrueba.get(n[0])[3] === ultimo.id)
+      .map(([pruebaId, estudianteId, nota]) => {
+        const [, aulaId, cursoId, , , , fecha, tema, autor] = datosPrueba.get(pruebaId);
+        return [pruebaId, aulaId, cursoId, estudianteId, fecha, tema, nota, 'REGISTRO', autor, `${fecha} 18:00:00-05`];
+      });
+    auditoria.sort((a, b) => a[4].localeCompare(b[4]) || a[0] - b[0]); // en orden de fecha, como se habrían registrado
+
     await client.query(
       'INSERT INTO colegio (nombre, codigo_modular, ugel, dominio_correo) VALUES ($1, $2, $3, $4)',
       [COLEGIO.nombre, COLEGIO.codigoModular, COLEGIO.ugel, COLEGIO.dominio],
@@ -395,6 +424,10 @@ async function main() {
     await insertarLote(client, 'usuarios', ['id', 'nombre', 'email', 'dni', 'password_hash', 'rol'],
       ['int', 'text', 'text', 'text', 'text', 'rol_usuario'], apoderados);
     await insertarLote(client, 'vinculos_familia', ['apoderado_id', 'estudiante_id', 'parentesco'], ['int', 'int', 'text'], vinculos);
+    await client.query(
+      `INSERT INTO usuarios (id, nombre, email, password_hash, rol, nivel) VALUES ($1, 'Teresa Gamarra', 'subdireccion.primaria@impulso.edu.pe', $2, 'SUBDIRECTOR', 'PRIMARIA')`,
+      [subdireccionId, hash],
+    );
     // Mensajes de la tutora de 3.° B: uno para toda el aula y uno para la familia de demostración
     const tutora3B = tutorDe.get('tutor.secundaria');
     const aula3B = aulas.find((a) => a[2] === 'SECUNDARIA' && a[3] === 3 && a[4] === 'B')[0];
@@ -407,8 +440,24 @@ async function main() {
       [aula3B, tutora3B, demoSecundaria],
     );
     await insertarLote(client, 'pruebas', ['id', 'aula_id', 'curso_id', 'periodo_id', 'tipo_id', 'semana', 'fecha', 'tema', 'creado_por'],
-      ['int', 'int', 'int', 'int', 'int', 'int', 'date', 'text', 'int'], pruebas);
-    await insertarLote(client, 'notas_prueba', ['prueba_id', 'estudiante_id', 'nota'], ['int', 'int', 'int'], notasPrueba);
+      ['int', 'int', 'int', 'int', 'int', 'int', 'date', 'text', 'int'], pruebasFinal);
+    await insertarLote(client, 'notas_prueba', ['prueba_id', 'estudiante_id', 'nota'], ['int', 'int', 'int'], notasFinal);
+    await insertarLote(client, 'auditoria_notas',
+      ['prueba_id', 'aula_id', 'curso_id', 'estudiante_id', 'fecha_evaluacion', 'tema', 'nota_nueva', 'origen', 'usuario_id', 'creado_en'],
+      ['int', 'int', 'int', 'int', 'date', 'text', 'int', 'origen_cambio_nota', 'int', 'timestamptz'], auditoria);
+
+    // Observaciones de los profesores de 3.° B para su tutora (una ya leída)
+    const delAula3B = matriculas.filter((m) => m[1] === aula3B).map((m) => m[0]);
+    const otros3B = delAula3B.filter((id) => id !== demoSecundaria);
+    const docente = (curso) => docenteDe.get(curso);
+    await client.query(
+      `INSERT INTO observaciones (estudiante_id, aula_id, curso_id, autor_id, tipo, texto, creado_en, leida_en, leida_por) VALUES
+       ($1, $2, $3, $4, 'ACADEMICA', 'Le cuesta plantear las ecuaciones a partir del problema escrito. Le dejé ejercicios de práctica; sería bueno que en la tutoría le pregunten cómo le va con ellos.', '2026-11-24 13:10-05', NULL, NULL),
+       ($5, $2, $6, $7, 'POSITIVA', 'Muy buena participación en el speaking de esta semana: ayudó a sus compañeros de grupo a preparar el diálogo.', '2026-11-19 11:40-05', '2026-11-20 08:05-05', $10),
+       ($8, $2, $9, $11, 'CONDUCTA', 'Llegó tarde a tres clases seguidas y no trae el cuaderno. Ya lo conversamos en clase; conviene avisar a la familia.', '2026-11-26 10:20-05', NULL, NULL)`,
+      [demoSecundaria, aula3B, idCurso('SECUNDARIA', 'Matemática'), docente('Matemática'), otros3B[0], idCurso('SECUNDARIA', 'Inglés'),
+        docente('Inglés'), otros3B[4], idCurso('SECUNDARIA', 'Comunicación'), tutora3B, docente('Comunicación')],
+    );
     await insertarLote(client, 'registros_mensuales',
       ['id', 'estudiante_id', 'periodo_id', 'asistencia_pct', 'puntualidad_pct', 'tareas_pct', 'lectura_pct',
         'conv_participacion', 'conv_respeto', 'conv_equipo'],
@@ -428,12 +477,14 @@ async function main() {
 
     console.log(
       `✓ ${usuarios.length} usuarios, ${aulas.length} aulas, ${estudiantes.length} estudiantes, ${periodos.length} meses\n` +
-        `✓ ${pruebas.length} pruebas semanales con ${notasPrueba.length} notas, ${registros.length} registros de hábitos\n` +
+        `✓ ${pruebasFinal.length} pruebas semanales con ${notasFinal.length} notas, ${registros.length} registros de hábitos\n` +
+        `✓ ${auditoria.length} cambios de notas en la auditoría (noviembre)\n` +
         `✓ ${decisiones.length} decisiones de beneficios y ${metas.length} impulsos (metas)\n` +
         `✓ ${apoderados.length} apoderados vinculados a ${vinculos.length} estudiantes`,
     );
     console.log(`\nCuentas de la demo (contraseña: ${PASSWORD_DEMO})`);
     console.log('  director@impulso.edu.pe              → todas las aulas');
+    console.log('  subdireccion.primaria@impulso.edu.pe → solo las aulas de primaria');
     console.log('  tutor.secundaria@impulso.edu.pe      → tutora de 3.° B de secundaria');
     console.log('  tutor.primaria@impulso.edu.pe        → tutor de 5.° A de primaria (también dicta sus cursos)');
     console.log('  docente.matematica@impulso.edu.pe    → profesor de Matemática de secundaria');

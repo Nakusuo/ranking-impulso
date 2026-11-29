@@ -56,6 +56,9 @@ export function AuthProvider({ children }) {
     return () => clearTimeout(temporizador.current);
   }, [cerrarSesion, programarVencimiento]);
 
+  // Vuelve a leer los datos de la sesión (ej. contadores del menú después de marcar algo como leído)
+  const recargarSesion = useCallback(() => api('/auth/me').then(setUsuario).catch(() => {}), []);
+
   const iniciarSesion = async (email, password) => {
     const { token, usuario: u } = await api('/auth/login', { method: 'POST', body: { email, password } });
     usarToken(token);
@@ -65,7 +68,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ usuario, cargando, aviso, cierreManual, iniciarSesion, cerrarSesion: () => cerrarSesion(null, true) }}>
+    <AuthContext.Provider value={{ usuario, cargando, aviso, cierreManual, iniciarSesion, recargarSesion, cerrarSesion: () => cerrarSesion(null, true) }}>
       {children}
     </AuthContext.Provider>
   );

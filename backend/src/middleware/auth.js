@@ -13,21 +13,41 @@ export function firmarToken(usuario) {
  * Protege una ruta: exige el header "Authorization: Bearer <token>",
  * verifica la firma y la fecha de vencimiento, y deja el usuario en req.usuario.
  */
-export function requiereAuth(req, res, next) {
+export async function requiereAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const [tipo, token] = header.split(' ');
   if (tipo !== 'Bearer' || !token) {
     return next(new HttpError(401, 'Falta el token de acceso'));
   }
+  let payload;
   try {
-    const payload = jwt.verify(token, config.jwtSecret);
-    req.usuario = { id: Number(payload.sub), rol: payload.rol, nombre: payload.nombre };
-    next();
+    payload = jwt.verify(token, config.jwtSecret);
   } catch (err) {
     const mensaje = err.name === 'TokenExpiredError' ? 'La sesión expiró, vuelve a iniciar sesión' : 'Token inválido';
-    next(new HttpError(401, mensaje));
+    return next(new HttpError(401, mensaje));
+  }
+  // El rol, el nivel y si la cuenta sigue activa se leen de la base en cada petición:
+  // así desactivar una cuenta o cambiarle el rol corta su acceso al instante (no al vencer el token).
+  try {
+    const { rows } = await query('SELECT id, nombre, rol, nivel, activo FROM usuarios WHERE id = $1', [Number(payload.sub)]);
+    const u = rows[0];
+    if (!u) return next(new HttpError(401, 'El usuario ya no existe'));
+    if (!u.activo) return next(new HttpError(401, 'Tu cuenta fue desactivada'));
+    req.usuario = { id: u.id, rol: u.rol, nombre: u.nombre, nivel: u.nivel };
+    next();
+  } catch (err) {
+    next(err);
   }
 }
+
+/** Dirección o subdirección: ven el panel del colegio (la subdirección, solo su nivel). */
+export const esDireccion = (u) => u?.rol === 'DIRECTOR' || u?.rol === 'SUBDIRECTOR';
+
+/** Nivel al que se limita lo que ve el usuario: null = todo el colegio. */
+export const nivelDeAcceso = (u) => (u.rol === 'SUBDIRECTOR' ? u.nivel : null);
+
+/** ¿La dirección (o la subdirección de ese nivel) puede ver un aula de este nivel? */
+export const veNivel = (u, nivel) => u.rol === 'DIRECTOR' || (u.rol === 'SUBDIRECTOR' && u.nivel === nivel);
 
 /** Deja pasar solo a los roles indicados. */
 export const requiereRol =
@@ -41,14 +61,17 @@ export const requiereRol =
  */
 export async function datosSesion(usuarioId) {
   const { rows } = await query(
-    `SELECT u.id, u.nombre, u.email, u.dni, u.rol, u.activo, u.debe_cambiar_password AS "debeCambiarPassword",
+    `SELECT u.id, u.nombre, u.email, u.dni, u.rol, u.nivel, u.activo, u.debe_cambiar_password AS "debeCambiarPassword",
             EXISTS (SELECT 1 FROM aulas a JOIN anios_escolares an ON an.id = a.anio_id
                      WHERE a.tutor_id = u.id AND an.estado = 'ACTIVO') AS "esTutor",
             EXISTS (SELECT 1 FROM asignaciones asg JOIN aulas a ON a.id = asg.aula_id
                       JOIN anios_escolares an ON an.id = a.anio_id
                      WHERE asg.docente_id = u.id AND an.estado = 'ACTIVO') AS "dictaCursos",
-            CASE WHEN u.rol = 'DIRECTOR'
-                 THEN (SELECT count(*)::int FROM correcciones WHERE estado = 'PENDIENTE') END AS "correccionesPendientes"
+            CASE WHEN u.rol IN ('DIRECTOR', 'SUBDIRECTOR')
+                 THEN (SELECT count(*)::int FROM correcciones co JOIN pruebas p ON p.id = co.prueba_id JOIN aulas a ON a.id = p.aula_id
+                        WHERE co.estado = 'PENDIENTE' AND (u.nivel IS NULL OR a.nivel = u.nivel)) END AS "correccionesPendientes",
+            (SELECT count(*)::int FROM observaciones o JOIN aulas a ON a.id = o.aula_id JOIN anios_escolares an ON an.id = a.anio_id
+              WHERE a.tutor_id = u.id AND an.estado = 'ACTIVO' AND o.leida_en IS NULL) AS "observacionesSinLeer"
        FROM usuarios u WHERE u.id = $1`,
     [usuarioId],
   );
@@ -62,13 +85,13 @@ const SQL_AULA = `
 
 /**
  * Verifica que el aula exista y que el usuario pueda gestionarla:
- * el tutor solo su aula; la dirección, todas. Los demás no.
+ * el tutor solo su aula; la dirección, todas; la subdirección, las de su nivel. Los demás no.
  */
 export async function obtenerAulaPermitida(aulaId, usuario) {
   const { rows } = await query(`${SQL_AULA} WHERE a.id = $1`, [aulaId]);
   const aula = rows[0];
   if (!aula) throw new HttpError(404, 'Aula no encontrada');
-  if (usuario.rol !== 'DIRECTOR' && aula.tutor_id !== usuario.id) {
+  if (!veNivel(usuario, aula.nivel) && aula.tutor_id !== usuario.id) {
     throw new HttpError(403, 'No tienes acceso a esta aula');
   }
   return aula;
@@ -87,7 +110,7 @@ export async function aulaDeEstudiante(estudianteId, periodoId, usuario) {
 
 /**
  * Permiso sobre las pruebas de un curso en un aula.
- * Editar: el profesor asignado o la dirección. Ver: además, el tutor del aula.
+ * Editar: el profesor asignado o la dirección. Ver: además, el tutor del aula y la subdirección del nivel.
  */
 export async function obtenerCursoAulaPermitido(aulaId, cursoId, usuario, { editar = false } = {}) {
   const { rows } = await query(
@@ -106,7 +129,7 @@ export async function obtenerCursoAulaPermitido(aulaId, cursoId, usuario, { edit
   const esDocente = info.docente_id === usuario.id;
   const esDirector = usuario.rol === 'DIRECTOR';
   const esTutor = info.tutor_id === usuario.id;
-  const permitido = editar ? esDocente || esDirector : esDocente || esDirector || esTutor;
+  const permitido = editar ? esDocente || esDirector : esDocente || esTutor || veNivel(usuario, info.nivel);
   if (!permitido) {
     throw new HttpError(403, editar ? 'Solo el profesor del curso puede registrar sus pruebas' : 'No tienes acceso a este curso');
   }

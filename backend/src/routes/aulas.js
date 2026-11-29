@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { HttpError } from '../errors.js';
-import { obtenerAulaPermitida } from '../middleware/auth.js';
+import { esDireccion, nivelDeAcceso, obtenerAulaPermitida } from '../middleware/auth.js';
 import { idParam, idSchema } from '../validacion.js';
 import { SQL_PROMEDIOS_EVALUADOS, cargarDatos, rankingDelMes } from '../services/datosAula.js';
 import { anioDeConsulta, obtenerPeriodo as leerPeriodo, periodoActual } from '../services/anio.js';
@@ -20,10 +20,10 @@ export async function periodoDelAula(req, aula) {
   return { id: periodo.id, anio: periodo.anio, mes: periodo.mes };
 }
 
-// GET /api/aulas?anio=ID → aulas del tutor (la dirección ve todas) con el resumen del mes en curso.
-// Sin ?anio, las del año activo.
+// GET /api/aulas?anio=ID → aulas del tutor (la dirección ve todas; la subdirección, las de su nivel)
+// con el resumen del mes en curso. Sin ?anio, las del año activo.
 router.get('/', async (req, res) => {
-  const esDirector = req.usuario.rol === 'DIRECTOR';
+  const esDirector = esDireccion(req.usuario);
   const anio = await anioDeConsulta(req);
   if (!anio) return res.json({ anio: null, periodo: null, aulas: [] });
   const periodo = await periodoActual(anio.id);
@@ -40,10 +40,10 @@ router.get('/', async (req, res) => {
        FROM aulas a
        LEFT JOIN usuarios u ON u.id = a.tutor_id
        LEFT JOIN prom p ON p.aula_id = a.id AND p.periodo_id = $3
-      WHERE a.anio_id = $4 AND ($1::boolean OR a.tutor_id = $2)
+      WHERE a.anio_id = $4 AND (($1::boolean AND ($5::nivel_educativo IS NULL OR a.nivel = $5)) OR a.tutor_id = $2)
       GROUP BY a.id, u.nombre
       ORDER BY a.nivel, a.grado, a.seccion`,
-    [esDirector, req.usuario.id, periodo?.id ?? 0, anio.id],
+    [esDirector, req.usuario.id, periodo?.id ?? 0, anio.id, nivelDeAcceso(req.usuario)],
   );
   res.json({ anio, periodo, aulas: rows });
 });
@@ -186,6 +186,25 @@ router.post('/:id/mensajes', async (req, res) => {
   );
   req.log.info({ mensajeId: rows[0].id, aulaId: aula.id, paraTodos: !d.estudianteId }, 'Mensaje a familias enviado');
   res.status(201).json({ id: rows[0].id });
+});
+
+// GET /api/aulas/:id/observaciones?estado=SIN_LEER|TODAS → lo que los profesores escribieron sobre los estudiantes del aula
+router.get('/:id/observaciones', async (req, res) => {
+  const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
+  const soloSinLeer = req.query.estado === 'SIN_LEER';
+  const { rows } = await query(
+    `SELECT o.id, o.tipo, o.texto, o.creado_en AS "creadoEn", o.leida_en AS "leidaEn",
+            e.id AS "estudianteId", e.nombres || ' ' || e.apellidos AS estudiante,
+            u.nombre AS autor, c.id AS "cursoId", c.nombre AS curso
+       FROM observaciones o
+       JOIN estudiantes e ON e.id = o.estudiante_id
+       LEFT JOIN usuarios u ON u.id = o.autor_id
+       LEFT JOIN cursos c ON c.id = o.curso_id
+      WHERE o.aula_id = $1 AND (NOT $2 OR o.leida_en IS NULL)
+      ORDER BY (o.leida_en IS NULL) DESC, o.creado_en DESC LIMIT 200`,
+    [aula.id, soloSinLeer],
+  );
+  res.json({ esTutor: aula.tutor_id === req.usuario.id, observaciones: rows });
 });
 
 // GET /api/aulas/:id/ranking?periodo=ID → índice, puesto y zona de cada estudiante
