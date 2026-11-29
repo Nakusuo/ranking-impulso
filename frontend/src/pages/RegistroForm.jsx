@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { Boton, Campo, Confirmar, useAviso } from '../components/ui.jsx';
+import { DIAS_MINIMOS_ASISTENCIA } from '../components/calificacion.js';
 
 const HABITOS = [
   ['asistenciaPct', 'asistencia_pct', 'Asistencia'],
@@ -15,12 +16,17 @@ const CONVIVENCIA = [
 ];
 const NIVELES_RUBRICA = ['', '1, en inicio', '2, en proceso', '3, logrado', '4, destacado'];
 
-function valoresIniciales(registro) {
+function valoresIniciales(registro, diaria) {
   const v = {};
   for (const [clave] of HABITOS) v[clave] = '';
   for (const [clave] of CONVIVENCIA) v[clave] = '3';
   if (registro) {
     for (const [clave, campo] of [...HABITOS, ...CONVIVENCIA]) v[clave] = String(registro[campo]);
+  }
+  // Con suficiente asistencia diaria, la asistencia y la puntualidad se calculan solas
+  if (diaria) {
+    v.asistenciaPct = String(diaria.asistenciaPct);
+    if (diaria.puntualidadPct != null) v.puntualidadPct = String(diaria.puntualidadPct);
   }
   return v;
 }
@@ -43,7 +49,9 @@ function enfocarPrimerError(errs) {
 
 export default function RegistroForm({ estudiante, periodo, alGuardar, alCerrar }) {
   const registro = estudiante.registro;
-  const [v, setV] = useState(() => valoresIniciales(registro));
+  const diaria = estudiante.asistenciaDiaria?.dias >= DIAS_MINIMOS_ASISTENCIA ? estudiante.asistenciaDiaria : null;
+  const calculado = (clave) => diaria && (clave === 'asistenciaPct' || (clave === 'puntualidadPct' && diaria.puntualidadPct != null));
+  const [v, setV] = useState(() => valoresIniciales(registro, diaria));
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState(null);
   const [guardando, setGuardando] = useState(false);
@@ -107,9 +115,12 @@ export default function RegistroForm({ estudiante, periodo, alGuardar, alCerrar 
       )}
 
       <p className="rounded-xl bg-superficie-2 px-4 py-3 text-sm text-texto-suave">
-        Las notas del mes salen solas de las pruebas semanales que registra cada profesor
+        Las notas del mes salen solas de las evaluaciones que registra cada profesor
         {estudiante.cursosConNota != null && ` (este mes tiene notas en ${estudiante.cursosConNota} cursos)`}. Aquí van los
         hábitos y la convivencia.
+        {diaria && ` La asistencia y la puntualidad salen de los ${diaria.dias} días de asistencia diaria registrados.`}
+        {!diaria && estudiante.asistenciaDiaria &&
+          ` Hay ${estudiante.asistenciaDiaria.dias} días de asistencia diaria: desde ${DIAS_MINIMOS_ASISTENCIA} se calculan solas.`}
       </p>
 
       <fieldset>
@@ -126,6 +137,9 @@ export default function RegistroForm({ estudiante, periodo, alGuardar, alCerrar 
               max={100}
               value={v[clave]}
               error={errores[clave]}
+              readOnly={calculado(clave)}
+              ayuda={calculado(clave) ? 'Calculado con la asistencia diaria' : undefined}
+              className={calculado(clave) ? '[&_input]:bg-superficie-2' : ''}
               onChange={(e) => cambiar(clave, e.target.value)}
             />
           ))}

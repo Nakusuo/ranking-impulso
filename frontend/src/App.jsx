@@ -6,7 +6,9 @@ import {
   IconoBeneficio,
   IconoCerrar,
   IconoCursos,
+  IconoAsistencia,
   IconoInicio,
+  IconoLibreta,
   IconoMenu,
   IconoNotas,
   IconoSalir,
@@ -21,7 +23,11 @@ import Registros from './pages/Registros.jsx';
 import Beneficios from './pages/Beneficios.jsx';
 import Estudiantes from './pages/Estudiantes.jsx';
 import MisCursos from './pages/MisCursos.jsx';
-import PruebasCurso from './pages/PruebasCurso.jsx';
+import RegistroNotas from './pages/RegistroNotas.jsx';
+import Asistencia from './pages/Asistencia.jsx';
+import Libreta from './pages/Libreta.jsx';
+import MiLibreta from './pages/estudiante/MiLibreta.jsx';
+import Correcciones from './pages/admin/Correcciones.jsx';
 import MiAvance from './pages/estudiante/MiAvance.jsx';
 import MisNotas from './pages/estudiante/MisNotas.jsx';
 import MisBeneficios from './pages/estudiante/MisBeneficios.jsx';
@@ -100,6 +106,9 @@ function MenuLateral({ alNavegar }) {
             <Enlace to="/mis-notas" Icono={IconoNotas}>
               Mis notas
             </Enlace>
+            <Enlace to="/mi-libreta" Icono={IconoLibreta}>
+              Mi libreta
+            </Enlace>
             <Enlace to="/mis-beneficios" Icono={IconoBeneficio}>
               Beneficios e impulsos
             </Enlace>
@@ -114,6 +123,11 @@ function MenuLateral({ alNavegar }) {
             {dictaCursos && (
               <Enlace to={veInicio ? '/cursos' : '/'} Icono={IconoCursos} end={!veInicio}>
                 Mis cursos
+              </Enlace>
+            )}
+            {(rol === 'DIRECTOR' || usuario.esTutor || usuario.dictaCursos) && (
+              <Enlace to="/asistencia" Icono={IconoAsistencia}>
+                Asistencia
               </Enlace>
             )}
           </>
@@ -240,13 +254,16 @@ export default function App() {
       >
         <Route index element={<InicioPorRol />} />
         <Route path="cursos" element={<SoloRoles roles={PROFESORES}><MisCursos /></SoloRoles>} />
-        <Route path="cursos/:aulaId/:cursoId" element={<SoloRoles roles={PROFESORES}><PruebasCurso /></SoloRoles>} />
+        <Route path="cursos/:aulaId/:cursoId" element={<SoloRoles roles={PROFESORES}><RegistroNotas /></SoloRoles>} />
+        <Route path="asistencia" element={<SoloRoles roles={PROFESORES}><Asistencia /></SoloRoles>} />
+        <Route path="mi-libreta" element={<SoloRoles roles={['ESTUDIANTE']}><MiLibreta /></SoloRoles>} />
         <Route path="mis-notas" element={<SoloRoles roles={['ESTUDIANTE']}><MisNotas /></SoloRoles>} />
         <Route path="mis-beneficios" element={<SoloRoles roles={['ESTUDIANTE']}><MisBeneficios /></SoloRoles>} />
         <Route path="aulas/:aulaId" element={<SoloRoles roles={GESTION}><AulaLayout /></SoloRoles>}>
           <Route index element={<Navigate to="ranking" replace />} />
           <Route path="ranking" element={<Ranking />} />
           <Route path="notas" element={<Notas />} />
+          <Route path="libreta" element={<Libreta />} />
           <Route path="registro" element={<Registros />} />
           <Route path="beneficios" element={<Beneficios />} />
           <Route path="estudiantes" element={<Estudiantes />} />
@@ -255,6 +272,7 @@ export default function App() {
         <Route path="admin/cursos" element={<SoloRoles roles={DIRECCION}><AdminCursos /></SoloRoles>} />
         <Route path="admin/aulas" element={<SoloRoles roles={DIRECCION}><AdminAulas /></SoloRoles>} />
         <Route path="admin/personal" element={<SoloRoles roles={DIRECCION}><AdminPersonal /></SoloRoles>} />
+        <Route path="admin/correcciones" element={<SoloRoles roles={DIRECCION}><Correcciones /></SoloRoles>} />
         <Route path="admin/cambio-de-anio" element={<SoloRoles roles={DIRECCION}><CambioAnio /></SoloRoles>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

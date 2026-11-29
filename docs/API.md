@@ -14,9 +14,10 @@ Además, cada grupo de rutas exige un rol (si no, responde 403 "Tu rol no tiene 
 | Rutas | Roles |
 |---|---|
 | `/aulas/*`, `/estudiantes/*`, `/registros/*`, `/beneficios/*`, `/metas/*` | Docente que es tutor (solo su aula) y dirección |
-| `/mis-cursos`, `/pruebas/*` | Docente (solo sus cursos; si es tutor, ve las pruebas de su aula) y dirección |
+| `/mis-cursos`, `/pruebas/*`, `/registro-notas`, `/tipos-evaluacion`, `/correcciones` | Docente (solo sus cursos; si es tutor, ve las notas de su aula) y dirección |
+| `/asistencia/*` | Tutor o profesor que dicta en el aula, y dirección |
 | `/admin/*` | Dirección |
-| `/mi-avance` | Estudiante (solo sus datos) |
+| `/mi-avance`, `/mi-libreta` | Estudiante (solo sus datos) |
 
 Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro con `?anio=ID`. Los datos de un año cerrado se pueden leer pero no cambiar: cualquier cambio responde 409 "El año escolar está cerrado".
 
@@ -34,18 +35,26 @@ Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro c
 | GET | `/aulas/:id/registros?periodo=` | Estudiantes del aula con su registro del mes (o `null`) |
 | GET | `/aulas/:id/ranking?periodo=` | Índice, puesto y zona de cada estudiante, Top 5 y Top mejora |
 | GET | `/aulas/:id/evolucion` | Por cada mes: evaluados, promedio y cuántos en Zona Impulso |
-| GET | `/aulas/:id/notas?periodo=` | Promedio de las pruebas semanales por estudiante y curso |
+| GET | `/aulas/:id/notas?periodo=` | Promedio del mes por estudiante y curso (tipos de evaluación combinados por peso) |
+| GET | `/aulas/:id/libreta?tramo=` | Libreta del bimestre: promedio y letra (AD, A, B, C) de cada curso, y asistencia |
 | GET | `/aulas/:id/beneficios?periodo=` | Beneficios propuestos y decididos, impulsos y sugerencias |
 | PUT | `/beneficios/decision` | Aprueba, descarta o devuelve a "propuesto" un beneficio |
 | POST | `/metas` | Crea un impulso (meta corta) |
 | PUT | `/metas/:id` | Cambia el texto o el estado de un impulso |
 | DELETE | `/metas/:id` | Elimina un impulso |
 | GET | `/mis-cursos` | Cursos que dicta el usuario, con el avance del mes |
-| GET | `/pruebas?aula=&curso=&periodo=` | Pruebas del mes de un curso, con los estudiantes del aula |
-| GET | `/pruebas/:id` | Una prueba con la nota de cada estudiante |
-| POST | `/pruebas` | Registra una prueba semanal con sus notas |
-| PUT | `/pruebas/:id` | Corrige una prueba y sus notas |
-| DELETE | `/pruebas/:id` | Elimina una prueba y sus notas |
+| GET | `/tipos-evaluacion` | Tipos de evaluación activos con su peso |
+| GET | `/registro-notas?aula=&curso=&tramo=` | Registro tipo hoja de cálculo de un curso en un bimestre (también `?mes=`) |
+| GET | `/pruebas/:id` | Una evaluación con la nota de cada estudiante |
+| POST | `/pruebas` | Registra una evaluación (columna del registro), con o sin notas |
+| PUT | `/pruebas/:id` | Corrige tipo, fecha y tema de una evaluación |
+| PATCH | `/pruebas/:id/notas` | Guarda una o varias celdas (nota `null` = quitarla) |
+| DELETE | `/pruebas/:id` | Elimina una evaluación y sus notas |
+| POST | `/correcciones` | Pide cambiar una nota de un bimestre cerrado |
+| GET | `/asistencia/aulas` | Aulas donde el usuario puede pasar asistencia |
+| GET | `/asistencia?aula=&fecha=` | Estado de cada estudiante ese día |
+| PUT | `/asistencia` | Guarda la asistencia del día |
+| GET | `/mi-libreta?tramo=` | Libreta del estudiante |
 | GET | `/mi-avance?periodo=` | Portal del estudiante: zona, notas, evolución, impulsos y beneficios |
 | GET | `/estudiantes/:id` | Un estudiante |
 | POST | `/estudiantes` | Crea un estudiante con su cuenta (devuelve la contraseña temporal) |
@@ -69,6 +78,9 @@ Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro c
 | GET, PUT | `/admin/aulas/:id/asignaciones` | Profesor de cada curso en el aula |
 | GET, POST, PUT | `/admin/personal` | Cuentas de dirección y docentes |
 | POST | `/admin/personal/:id/restablecer` | Nueva contraseña temporal |
+| GET, POST, PUT, DELETE | `/admin/tipos-evaluacion` | Tipos de evaluación y su peso |
+| POST | `/admin/anios/:id/tramos/:numero/cerrar` o `/reabrir` | Cierra o reabre un bimestre |
+| GET, PUT | `/admin/correcciones` | Pedidos de corrección: listar y aprobar o rechazar |
 
 ## Errores
 
@@ -250,46 +262,85 @@ Responde 204. Borra también sus registros y notas (`ON DELETE CASCADE`).
 
 ---
 
-## Pruebas semanales
+## Evaluaciones y registro de notas
 
-### POST /pruebas
+Cada evaluación tiene un **tipo** (prueba semanal, tarea, exposición, examen bimestral) con un **peso** que configura la dirección. El promedio de un curso primero promedia las notas de cada tipo y luego combina los tipos según su peso: así cuatro pruebas no pesan más que un examen solo por ser más.
 
-Solo el profesor asignado al curso en esa aula (o la dirección).
+### GET /registro-notas?aula=11&curso=8&tramo=4
 
-```json
-{
-  "aulaId": 11,
-  "cursoId": 8,
-  "periodoId": 9,
-  "semana": 4,
-  "fecha": "2026-11-27",
-  "tema": "Funciones lineales",
-  "notas": [
-    { "estudianteId": 253, "nota": 14 },
-    { "estudianteId": 254, "nota": 11 }
-  ]
-}
-```
-
-Reglas:
-
-- Semana de 1 a 5; una sola prueba por curso, aula y semana (si ya existe responde 409 "Ya hay una prueba registrada para ese curso en esa semana").
-- Notas enteras de 0 a 20. Quien no rindió la prueba simplemente no va en la lista.
-- Todos los estudiantes deben ser del aula (si no, 400 "Hay estudiantes que no pertenecen al aula").
-- La prueba y sus notas se guardan en una transacción.
-
-### GET /pruebas?aula=11&curso=8&periodo=9
+Estudiantes en filas y evaluaciones del bimestre en columnas. Cada estudiante trae sus notas (`{ pruebaId: nota }`), el promedio del bimestre y su letra.
 
 ```json
 {
   "info": { "aula": "3.° B", "curso": "Matemática", "docente": "Julio Ramírez", "puedeEditar": true },
-  "totalEstudiantes": 28,
-  "estudiantes": [ { "id": 262, "nombres": "Thaís", "apellidos": "Aguilar Coaquira", "codigo": "E20260262" } ],
-  "pruebas": [
-    { "id": 2570, "semana": 1, "fecha": "2026-11-06", "tema": "Geometría", "conNota": 27, "promedio": 13.8, "desaprobados": 3 }
+  "tramo": { "numero": 4, "mesInicio": 10, "mesFin": 11, "cerrado": false, "tipo": "BIMESTRE" },
+  "tipos": [ { "id": 1, "nombre": "Prueba semanal", "peso": 40, "activo": true } ],
+  "evaluaciones": [ { "id": 3151, "tipoId": 4, "fecha": "2026-11-26", "tema": "Examen del cuarto bimestre", "periodoId": 9 } ],
+  "correcciones": [],
+  "estudiantes": [ { "id": 262, "nombres": "Thaís", "notas": { "3151": 18 }, "promedio": 16.15, "literal": "A" } ]
+}
+```
+
+### POST /pruebas
+
+```json
+{ "aulaId": 11, "cursoId": 8, "tipoId": 4, "fecha": "2026-11-26", "tema": "Examen del cuarto bimestre" }
+```
+
+El mes y la semana salen de la fecha, que debe estar dentro del año escolar. Las notas son opcionales (`"notas": [{ "estudianteId": 261, "nota": 15 }]`).
+
+### PATCH /pruebas/:id/notas
+
+```json
+{ "notas": [ { "estudianteId": 262, "nota": 18 }, { "estudianteId": 261, "nota": null } ] }
+```
+
+Lo usa el registro tipo Excel para guardar cada celda al salir de ella.
+
+### Bimestres cerrados y correcciones
+
+Si el bimestre de la evaluación está cerrado, crear, editar o borrar responde 409: "El bimestre 1 está cerrado: para cambiar una nota, pide una corrección a la dirección". El profesor pide la corrección:
+
+```json
+POST /correcciones
+{ "pruebaId": 2315, "estudianteId": 261, "notaNueva": 15, "motivo": "Se sumó mal la pregunta 4 del examen" }
+```
+
+La dirección la ve en `GET /admin/correcciones` y responde con `PUT /admin/correcciones/:id` y `{ "estado": "APROBADA" }` (la nota cambia en ese momento) o `"RECHAZADA"`. Solo puede haber un pedido pendiente por nota.
+
+---
+
+## Asistencia diaria
+
+### PUT /asistencia
+
+```json
+{ "aulaId": 11, "fecha": "2026-11-27", "registros": [ { "estudianteId": 261, "estado": "PRESENTE" }, { "estudianteId": 262, "estado": "TARDE" } ] }
+```
+
+Estados: `PRESENTE`, `TARDE`, `FALTA` y `JUSTIFICADA`. No se aceptan días futuros ni días de un bimestre cerrado. Cuando un estudiante tiene al menos 5 días registrados en el mes, su asistencia y su puntualidad del mes se calculan con estos datos (la falta justificada cuenta como asistencia; la tardanza baja la puntualidad).
+
+---
+
+## Libreta
+
+### GET /aulas/:id/libreta?tramo=4
+
+```json
+{
+  "tramo": { "numero": 4, "cerrado": false },
+  "cursos": [ { "id": 8, "nombre": "Matemática", "priorizado": true, "docente": "Julio Ramírez" } ],
+  "estudiantes": [
+    { "id": 261, "nombres": "Fernanda", "codigo": "E20260261", "dni": "71009657",
+      "cursos": { "8": { "promedio": 12.58, "nota": 13, "literal": "B" } },
+      "asistencia": { "dias": 20, "faltas": 1, "tardes": 2, "asistenciaPct": 95, "puntualidadPct": 89 } }
   ]
 }
 ```
+
+La nota se redondea al entero (,5 sube) y se convierte a la escala del Currículo Nacional: AD de 18 a 20, A de 14 a 17, B de 11 a 13 y C de 0 a 10. El front la exporta a Excel con una hoja de letras y otra de promedios para pasarla al SIAGIE.
+
+---
 
 ## Beneficios e impulsos
 
@@ -349,7 +400,7 @@ Sin `periodo` usa el último mes. En primaria `puesto` e `indice` llegan en `nul
   "evolucion": [ { "mes": 3, "promedio": 11.35, "zona": "IMPULSO" }, { "mes": 10, "promedio": 14.11, "zona": "AVANCE" } ],
   "notasPorCurso": [
     { "curso": "Comunicación", "priorizado": true, "promedio": 11.3,
-      "pruebas": [ { "semana": 1, "fecha": "2026-11-06", "tema": "Ortografía y tildes", "nota": 10 } ] }
+      "pruebas": [ { "tipo": "Prueba semanal", "semana": 1, "fecha": "2026-11-06", "tema": "Ortografía y tildes", "nota": 10 } ] }
   ],
   "metas": [ { "descripcion": "Subir Comunicación a 14 o más en las pruebas semanales de diciembre", "estado": "EN_CURSO", "mes": 11 } ],
   "beneficios": [ { "codigo": "INSIGNIA_SUPERACION", "nombre": "Insignia Superación", "mes": 10 } ],
@@ -360,7 +411,7 @@ Sin `periodo` usa el último mes. En primaria `puesto` e `indice` llegan en `nul
 
 ## Hábitos y convivencia del mes
 
-Las notas ya no van aquí: salen de las pruebas semanales.
+Las notas ya no van aquí: salen de las evaluaciones de cada curso. Si el mes tiene asistencia diaria suficiente, la asistencia y la puntualidad también se calculan solas.
 
 ### POST /registros
 

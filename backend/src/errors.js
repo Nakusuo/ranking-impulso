@@ -33,9 +33,10 @@ export function manejadorErrores(err, req, res, next) {
       cursos_nombre_nivel_key: 'Ya existe un curso con ese nombre en el nivel',
       anios_escolares_anio_key: 'Ese año escolar ya existe',
       un_anio_activo: 'Ya hay un año escolar activo',
+      un_correccion_pendiente: 'Ya hay un pedido de corrección pendiente para esa nota',
+      tipos_evaluacion_nombre_key: 'Ya existe un tipo de evaluación con ese nombre',
       registros_mensuales_estudiante_id_periodo_id_key: 'Este estudiante ya tiene un registro en ese mes',
       usuarios_email_key: 'Ya existe un usuario con ese correo',
-      pruebas_aula_id_curso_id_periodo_id_semana_key: 'Ya hay una prueba registrada para ese curso en esa semana',
     };
     return res.status(409).json({ error: mensajes[err.constraint] || 'Ya existe un registro con esos datos' });
   }

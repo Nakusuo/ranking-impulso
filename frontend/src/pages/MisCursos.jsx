@@ -13,7 +13,7 @@ export default function MisCursos() {
 
   const { cursos, periodo } = datos;
   const mes = periodo ? nombreMes(periodo).split(' ')[0] : '';
-  const pendientes = cursos.filter((c) => c.pruebasMes < SEMANAS_DEL_MES).length;
+  const pendientes = cursos.filter((c) => c.pruebasMes < SEMANAS_DEL_MES).length; // menos de una evaluación por semana
 
   return (
     <div className="space-y-8">
@@ -21,9 +21,9 @@ export default function MisCursos() {
         <p className="text-sm font-semibold text-acento-suave-texto">Profesor(a) {usuario.nombre}</p>
         <h1 className="mt-1 text-3xl font-bold text-acento-suave-texto">Mis cursos</h1>
         <p className="mt-2 max-w-2xl text-sm text-acento-suave-texto/80">
-          Registra la nota de la prueba semanal de cada curso. Con esas notas se calcula el promedio del mes, el ranking y
-          los beneficios de cada estudiante.
-          {pendientes > 0 && ` En ${mes} tienes ${pendientes} ${pendientes === 1 ? 'curso' : 'cursos'} con pruebas por registrar.`}
+          Registra las notas de cada curso: pruebas, tareas, exposiciones y exámenes. Con ellas se calculan el promedio del
+          mes, la libreta del bimestre, el ranking y los beneficios de cada estudiante.
+          {pendientes > 0 && ` En ${mes} tienes ${pendientes} ${pendientes === 1 ? 'curso' : 'cursos'} con menos de ${SEMANAS_DEL_MES} evaluaciones.`}
         </p>
       </section>
 
@@ -31,11 +31,10 @@ export default function MisCursos() {
 
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {cursos.map((c) => {
-          const completo = c.pruebasMes >= SEMANAS_DEL_MES;
           return (
             <li key={`${c.aulaId}-${c.cursoId}`}>
               <Link
-                to={`/cursos/${c.aulaId}/${c.cursoId}?periodo=${periodo.id}`}
+                to={`/cursos/${c.aulaId}/${c.cursoId}`}
                 className="tarjeta block p-5 transition-shadow hover:shadow-lg"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -55,7 +54,7 @@ export default function MisCursos() {
 
                 <div className="mt-4">
                   <div className="flex justify-between text-sm">
-                    <span className="text-texto-suave">Pruebas de {mes}</span>
+                    <span className="text-texto-suave">Evaluaciones de {mes}</span>
                     <span className="font-semibold tabular-nums">
                       {c.pruebasMes} de {SEMANAS_DEL_MES}
                     </span>
@@ -71,7 +70,7 @@ export default function MisCursos() {
                   <span className="text-texto-suave">
                     Promedio del mes {c.promedioMes != null ? uno(c.promedioMes) : 'sin datos'}
                   </span>
-                  <span className="font-semibold text-acento">{completo ? 'Ver pruebas' : 'Registrar prueba'}</span>
+                  <span className="font-semibold text-acento">Abrir registro</span>
                 </div>
               </Link>
             </li>

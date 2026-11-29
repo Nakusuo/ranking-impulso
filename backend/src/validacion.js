@@ -45,19 +45,45 @@ export const registroCrearSchema = registroDatosSchema.extend({
 
 const notaSchema = z.coerce.number().int().min(0, 'La nota mínima es 0').max(20, 'La nota máxima es 20');
 
+const notasSchema = z
+  .array(z.object({ estudianteId: idSchema, nota: notaSchema }))
+  .refine((ns) => new Set(ns.map((n) => n.estudianteId)).size === ns.length, 'Hay estudiantes repetidos');
+
+// Una evaluación (prueba semanal, tarea, examen...). El mes y la semana salen de la fecha.
 export const pruebaDatosSchema = z.object({
-  semana: z.coerce.number().int().min(1, 'Semana de 1 a 5').max(5, 'Semana de 1 a 5'),
+  tipoId: idSchema,
   fecha: z.iso.date('Fecha inválida'),
   tema: z.string().trim().min(3, 'Mínimo 3 caracteres').max(120),
-  notas: z
-    .array(z.object({ estudianteId: idSchema, nota: notaSchema }))
-    .refine((ns) => new Set(ns.map((n) => n.estudianteId)).size === ns.length, 'Hay estudiantes repetidos'),
+  notas: notasSchema.optional(),
 });
 
 export const pruebaCrearSchema = pruebaDatosSchema.extend({
   aulaId: idSchema,
   cursoId: idSchema,
-  periodoId: idSchema,
+});
+
+// Guardado celda por celda desde el registro tipo Excel: nota null = quitar la nota
+export const notasCeldaSchema = z.object({
+  notas: z
+    .array(z.object({ estudianteId: idSchema, nota: notaSchema.nullable() }))
+    .min(1)
+    .max(80),
+});
+
+export const correccionSchema = z.object({
+  pruebaId: idSchema,
+  estudianteId: idSchema,
+  notaNueva: notaSchema.nullable(),
+  motivo: z.string().trim().min(10, 'Explica el motivo (mínimo 10 caracteres)').max(255),
+});
+
+export const asistenciaSchema = z.object({
+  aulaId: idSchema,
+  fecha: z.iso.date('Fecha inválida'),
+  registros: z
+    .array(z.object({ estudianteId: idSchema, estado: z.enum(['PRESENTE', 'TARDE', 'FALTA', 'JUSTIFICADA']) }))
+    .min(1)
+    .max(80),
 });
 
 export const decisionSchema = z.object({

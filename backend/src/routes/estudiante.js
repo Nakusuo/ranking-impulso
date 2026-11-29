@@ -5,6 +5,8 @@ import { idSchema } from '../validacion.js';
 import { rankingsDelAnio } from '../services/datosAula.js';
 import { BENEFICIO } from '../services/beneficios.js';
 import { periodosDelAnio } from '../services/anio.js';
+import { elegirTramo, libretaDelAula } from '../services/libreta.js';
+import { ESCALA_LITERAL, calificacionLiteral, promedioPorTipos } from '../services/calificacion.js';
 
 // Portal del estudiante: solo ve sus propios datos.
 const router = Router();
@@ -60,12 +62,13 @@ router.get('/mi-avance', async (req, res) => {
 
   const [{ rows: pruebas }, { rows: beneficios }, { rows: metas }] = await Promise.all([
     query(
-      `SELECT c.id AS "cursoId", c.nombre AS curso, c.priorizado, p.semana, p.fecha, p.tema, np.nota
+      `SELECT c.id AS "cursoId", c.nombre AS curso, c.priorizado, p.semana, p.fecha, p.tema, np.nota, te.nombre AS tipo, te.id AS "tipoId", te.peso
          FROM pruebas p
          JOIN cursos c ON c.id = p.curso_id
+         JOIN tipos_evaluacion te ON te.id = p.tipo_id
          LEFT JOIN notas_prueba np ON np.prueba_id = p.id AND np.estudiante_id = $1
         WHERE p.aula_id = $2 AND p.periodo_id = $3
-        ORDER BY c.priorizado DESC, c.id, p.semana`,
+        ORDER BY c.priorizado DESC, c.id, p.fecha, p.id`,
       [yo.id, yo.aula_id, periodo.id],
     ),
     query(
@@ -87,13 +90,17 @@ router.get('/mi-avance', async (req, res) => {
   const cursos = new Map();
   for (const p of pruebas) {
     if (!cursos.has(p.cursoId)) cursos.set(p.cursoId, { cursoId: p.cursoId, curso: p.curso, priorizado: p.priorizado, pruebas: [] });
-    cursos.get(p.cursoId).pruebas.push({ semana: p.semana, fecha: p.fecha, tema: p.tema, nota: p.nota });
+    cursos.get(p.cursoId).pruebas.push({ semana: p.semana, fecha: p.fecha, tema: p.tema, nota: p.nota, tipo: p.tipo, tipoId: p.tipoId, peso: p.peso });
   }
+  // Promedio del mes de cada curso, combinando los tipos de evaluación según su peso
   const notasPorCurso = [...cursos.values()].map((c) => {
-    const conNota = c.pruebas.filter((p) => p.nota != null);
+    const pesos = Object.fromEntries(c.pruebas.map((p) => [p.tipoId, p.peso]));
+    const promedio = promedioPorTipos(c.pruebas, pesos);
     return {
       ...c,
-      promedio: conNota.length ? Math.round((conNota.reduce((s, p) => s + p.nota, 0) / conNota.length) * 10) / 10 : null,
+      pruebas: c.pruebas.map(({ tipoId, peso, ...p }) => p),
+      promedio,
+      literal: calificacionLiteral(promedio),
     };
   });
 
@@ -132,6 +139,24 @@ router.get('/mi-avance', async (req, res) => {
     topMejora: resultado ? resultado.topMejora.map((e) => ({ ...corto(e), mejora: e.mejora })) : [],
     beneficios: beneficios.map((b) => ({ ...b, ...BENEFICIO[b.codigo] })),
     metas,
+  });
+});
+
+// GET /api/mi-libreta?tramo=N → mi libreta del bimestre: promedio y letra de cada curso, y mi asistencia
+router.get('/mi-libreta', async (req, res) => {
+  const yo = await miFicha(req.usuario.id);
+  const aula = { id: yo.aula_id, nivel: yo.nivel, anio_id: yo.anio_id };
+  const { tramo, tramos } = await elegirTramo(yo.anio_id, req.query.tramo);
+  const libreta = await libretaDelAula(aula, tramo, yo.id);
+  const fila = libreta.estudiantes[0];
+  res.json({
+    estudiante: { nombres: yo.nombres, apellidos: yo.apellidos, codigo: yo.codigo },
+    aula: { nombre: yo.aula, nivel: yo.nivel, tutor: yo.tutor },
+    tramos: tramos.map(({ numero, mesInicio, mesFin, cerrado, tipo }) => ({ numero, mesInicio, mesFin, cerrado, tipo })),
+    tramo: { numero: tramo.numero, mesInicio: tramo.mesInicio, mesFin: tramo.mesFin, cerrado: tramo.cerrado, tipo: tramo.tipo },
+    escala: ESCALA_LITERAL,
+    cursos: libreta.cursos.map((c) => ({ id: c.id, nombre: c.nombre, priorizado: c.priorizado, docente: c.docente, ...fila?.cursos[c.id] })),
+    asistencia: fila?.asistencia ?? null,
   });
 });
 

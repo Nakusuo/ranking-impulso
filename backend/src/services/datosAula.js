@@ -3,15 +3,26 @@
 
 import { query } from '../db.js';
 import { calcularRanking } from './indice.js';
+import { DIAS_MINIMOS_ASISTENCIA, resumenAsistencia } from './calificacion.js';
 
-/** Promedio mensual de cada curso, por estudiante, a partir de las pruebas semanales. */
-export const SQL_PROMEDIO_CURSOS = `
-  SELECT np.estudiante_id, p.periodo_id, p.aula_id, p.curso_id, c.nombre AS curso, c.priorizado,
-         avg(np.nota)::float AS nota, count(*)::int AS pruebas
+/** Promedio de cada tipo de evaluación (prueba semanal, tarea...) por estudiante, curso y mes. */
+const SQL_PROMEDIO_TIPOS = `
+  SELECT np.estudiante_id, p.periodo_id, p.aula_id, p.curso_id, te.peso, avg(np.nota) AS nota, count(*) AS n
     FROM notas_prueba np
     JOIN pruebas p ON p.id = np.prueba_id
-    JOIN cursos c ON c.id = p.curso_id
-   GROUP BY np.estudiante_id, p.periodo_id, p.aula_id, p.curso_id, c.nombre, c.priorizado`;
+    JOIN tipos_evaluacion te ON te.id = p.tipo_id
+   GROUP BY np.estudiante_id, p.periodo_id, p.aula_id, p.curso_id, te.id, te.peso`;
+
+/**
+ * Promedio mensual de cada curso, por estudiante: los tipos de evaluación se combinan según su peso
+ * (igual que promedioPorTipos en services/calificacion.js).
+ */
+export const SQL_PROMEDIO_CURSOS = `
+  SELECT t.estudiante_id, t.periodo_id, t.aula_id, t.curso_id, c.nombre AS curso, c.priorizado,
+         (sum(t.nota * t.peso) / sum(t.peso))::float AS nota, sum(t.n)::int AS pruebas
+    FROM (${SQL_PROMEDIO_TIPOS}) t
+    JOIN cursos c ON c.id = t.curso_id
+   GROUP BY t.estudiante_id, t.periodo_id, t.aula_id, t.curso_id, c.nombre, c.priorizado`;
 
 /**
  * Promedio ponderado del mes por estudiante (cursos priorizados x2), solo para quien
@@ -43,7 +54,7 @@ export const SQL_ESTUDIANTES_AULA = `
 
 /** Estudiantes, registros y promedios por curso de un aula en los periodos indicados. */
 export async function cargarDatos(aulaId, periodoIds) {
-  const [est, reg, notas] = await Promise.all([
+  const [est, reg, notas, asis] = await Promise.all([
     query(SQL_ESTUDIANTES_AULA, [aulaId]),
     query(
       `SELECT r.* FROM registros_mensuales r JOIN matriculas m ON m.estudiante_id = r.estudiante_id
@@ -54,15 +65,32 @@ export async function cargarDatos(aulaId, periodoIds) {
       `SELECT * FROM (${SQL_PROMEDIO_CURSOS}) pc WHERE pc.aula_id = $1 AND pc.periodo_id = ANY($2::int[]) ORDER BY pc.curso_id`,
       [aulaId, periodoIds],
     ),
+    query(
+      `SELECT a.estudiante_id, pe.id AS periodo_id, array_agg(a.estado::text) AS estados
+         FROM asistencias a
+         JOIN periodos pe ON pe.anio = extract(year FROM a.fecha) AND pe.mes = extract(month FROM a.fecha)
+        WHERE a.aula_id = $1 AND pe.id = ANY($2::int[])
+        GROUP BY a.estudiante_id, pe.id`,
+      [aulaId, periodoIds],
+    ),
   ]);
-  const registros = new Map(reg.rows.map((r) => [`${r.estudiante_id}-${r.periodo_id}`, r]));
+  // Si el mes tiene suficiente asistencia diaria, la asistencia y la puntualidad salen de ahí (no de lo que escribió el tutor)
+  const asistencia = new Map(asis.rows.map((a) => [`${a.estudiante_id}-${a.periodo_id}`, resumenAsistencia(a.estados)]));
+  const registros = new Map(
+    reg.rows.map((r) => {
+      const clave = `${r.estudiante_id}-${r.periodo_id}`;
+      const diaria = asistencia.get(clave);
+      if (!diaria || diaria.dias < DIAS_MINIMOS_ASISTENCIA) return [clave, r];
+      return [clave, { ...r, asistencia_pct: diaria.asistenciaPct, puntualidad_pct: diaria.puntualidadPct ?? r.puntualidad_pct }];
+    }),
+  );
   const notasPor = new Map();
   for (const n of notas.rows) {
     const clave = `${n.estudiante_id}-${n.periodo_id}`;
     if (!notasPor.has(clave)) notasPor.set(clave, []);
     notasPor.get(clave).push({ cursoId: n.curso_id, curso: n.curso, priorizado: n.priorizado, nota: n.nota, pruebas: n.pruebas });
   }
-  return { estudiantes: est.rows, registros, notas: notasPor };
+  return { estudiantes: est.rows, registros, notas: notasPor, asistencia };
 }
 
 /** Arma la entrada de calcularRanking para un mes, usando el mes anterior para la mejora. */

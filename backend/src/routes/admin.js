@@ -74,7 +74,7 @@ const anioEditarSchema = z.object({
   tramos: z.array(tramoSchema).optional(),
 });
 
-async function tramosDelAnio(anioId) {
+async function tramosDelAnioAdmin(anioId) {
   const { rows } = await query(
     'SELECT numero, mes_inicio AS "mesInicio", mes_fin AS "mesFin", cerrado FROM tramos WHERE anio_id = $1 ORDER BY numero',
     [anioId],
@@ -108,7 +108,7 @@ router.get('/anios', async (req, res) => {
             (SELECT count(*)::int FROM matriculas m WHERE m.anio_id = an.id) AS estudiantes
        FROM anios_escolares an ORDER BY an.anio DESC`,
   );
-  for (const a of rows) a.tramos = await tramosDelAnio(a.id);
+  for (const a of rows) a.tramos = await tramosDelAnioAdmin(a.id);
   res.json(rows);
 });
 
@@ -184,7 +184,7 @@ router.put('/anios/:id', async (req, res) => {
     if (err instanceof HttpError) throw err;
     throw new HttpError(400, err.message);
   }
-  const cerrados = (await tramosDelAnio(anio.id)).filter((t) => t.cerrado);
+  const cerrados = (await tramosDelAnioAdmin(anio.id)).filter((t) => t.cerrado);
   if (cerrados.length) throw new HttpError(409, 'Ya hay tramos cerrados: no se pueden cambiar');
   await transaccion(async (client) => {
     await client.query('UPDATE anios_escolares SET mes_inicio = $1, mes_fin = $2, tipo_tramo = $3 WHERE id = $4', [
@@ -199,7 +199,7 @@ router.put('/anios/:id', async (req, res) => {
     }
     await guardarTramos(client, anio.id, tramos);
   });
-  res.json({ ...(await obtenerAnio(anio.id)), tramos: await tramosDelAnio(anio.id) });
+  res.json({ ...(await obtenerAnio(anio.id)), tramos: await tramosDelAnioAdmin(anio.id) });
 });
 
 // DELETE /api/admin/anios/:id → solo un año en preparación (se borran sus aulas y matrículas)
@@ -583,6 +583,141 @@ router.post('/personal/:id/restablecer', async (req, res) => {
   if (!rows[0]) throw noEncontrado('Usuario');
   req.log.info({ usuarioId: id }, 'Contraseña de personal restablecida');
   res.json({ email: rows[0].email, password });
+});
+
+/* ---------- Tipos de evaluación ---------- */
+
+const tipoSchema = z.object({
+  nombre: z.string().trim().min(3, 'Mínimo 3 caracteres').max(40),
+  peso: z.coerce.number().int('Peso entero').min(1, 'Peso de 1 a 100').max(100, 'Peso de 1 a 100'),
+  activo: z.boolean().optional(),
+});
+
+router.get('/tipos-evaluacion', async (req, res) => {
+  const { rows } = await query(
+    `SELECT t.id, t.nombre, t.peso, t.activo,
+            (SELECT count(*)::int FROM pruebas p WHERE p.tipo_id = t.id) AS evaluaciones
+       FROM tipos_evaluacion t ORDER BY t.orden, t.id`,
+  );
+  res.json(rows);
+});
+
+router.post('/tipos-evaluacion', async (req, res) => {
+  const t = tipoSchema.parse(req.body);
+  const { rows } = await query(
+    `INSERT INTO tipos_evaluacion (nombre, peso, orden)
+     VALUES ($1, $2, (SELECT coalesce(max(orden), 0) + 1 FROM tipos_evaluacion)) RETURNING id, nombre, peso, activo`,
+    [t.nombre, t.peso],
+  );
+  req.log.info({ tipoId: rows[0].id }, 'Tipo de evaluación creado');
+  res.status(201).json(rows[0]);
+});
+
+// Cambiar el peso recalcula los promedios de todo el año (se calculan al consultar)
+router.put('/tipos-evaluacion/:id', async (req, res) => {
+  const t = tipoSchema.parse(req.body);
+  const { rows } = await query(
+    'UPDATE tipos_evaluacion SET nombre = $1, peso = $2, activo = $3 WHERE id = $4 RETURNING id, nombre, peso, activo',
+    [t.nombre, t.peso, t.activo ?? true, idParam(req)],
+  );
+  if (!rows[0]) throw noEncontrado('Tipo de evaluación');
+  req.log.info({ tipoId: rows[0].id, peso: t.peso }, 'Tipo de evaluación actualizado');
+  res.json(rows[0]);
+});
+
+router.delete('/tipos-evaluacion/:id', async (req, res) => {
+  const id = idParam(req);
+  const { rows } = await query('SELECT count(*)::int AS n FROM pruebas WHERE tipo_id = $1', [id]);
+  if (rows[0].n) throw new HttpError(409, 'Ya hay evaluaciones de este tipo. Desactívalo para que no se use más.');
+  const { rowCount } = await query('DELETE FROM tipos_evaluacion WHERE id = $1', [id]);
+  if (!rowCount) throw noEncontrado('Tipo de evaluación');
+  res.status(204).end();
+});
+
+/* ---------- Cierre de bimestres o trimestres ---------- */
+
+async function tramoAdmin(req) {
+  const anio = await obtenerAnio(idParam(req));
+  exigirAnioAbierto(anio.estado);
+  const numero = idSchema.parse(req.params.numero);
+  const { rows } = await query('SELECT id, numero, cerrado FROM tramos WHERE anio_id = $1 AND numero = $2', [anio.id, numero]);
+  if (!rows[0]) throw noEncontrado('Bimestre o trimestre');
+  return rows[0];
+}
+
+// POST /api/admin/anios/:id/tramos/:numero/cerrar → sus notas ya no se editan (solo con corrección autorizada)
+router.post('/anios/:id/tramos/:numero/cerrar', async (req, res) => {
+  const tramo = await tramoAdmin(req);
+  await query('UPDATE tramos SET cerrado = true, cerrado_en = now(), cerrado_por = $1 WHERE id = $2', [req.usuario.id, tramo.id]);
+  req.log.info({ tramoId: tramo.id }, 'Tramo cerrado');
+  res.json({ ok: true, numero: tramo.numero, cerrado: true });
+});
+
+router.post('/anios/:id/tramos/:numero/reabrir', async (req, res) => {
+  const tramo = await tramoAdmin(req);
+  await query('UPDATE tramos SET cerrado = false, cerrado_en = NULL, cerrado_por = NULL WHERE id = $1', [tramo.id]);
+  req.log.warn({ tramoId: tramo.id, usuarioId: req.usuario.id }, 'Tramo reabierto');
+  res.json({ ok: true, numero: tramo.numero, cerrado: false });
+});
+
+/* ---------- Correcciones de notas de bimestres cerrados ---------- */
+
+// GET /api/admin/correcciones?estado=PENDIENTE|APROBADA|RECHAZADA
+router.get('/correcciones', async (req, res) => {
+  const estado = ['PENDIENTE', 'APROBADA', 'RECHAZADA'].includes(req.query.estado) ? req.query.estado : 'PENDIENTE';
+  const { rows } = await query(
+    `SELECT co.id, co.estado, co.nota_anterior AS "notaAnterior", co.nota_nueva AS "notaNueva", co.motivo, co.comentario,
+            co.solicitada_en AS "solicitadaEn", co.decidida_en AS "decididaEn",
+            sol.nombre AS "solicitadaPor", dec.nombre AS "decididaPor",
+            e.nombres || ' ' || e.apellidos AS estudiante, a.nombre AS aula, a.nivel, c.nombre AS curso,
+            p.tema, p.fecha, te.nombre AS tipo
+       FROM correcciones co
+       JOIN pruebas p ON p.id = co.prueba_id
+       JOIN aulas a ON a.id = p.aula_id
+       JOIN cursos c ON c.id = p.curso_id
+       JOIN tipos_evaluacion te ON te.id = p.tipo_id
+       JOIN estudiantes e ON e.id = co.estudiante_id
+       LEFT JOIN usuarios sol ON sol.id = co.solicitada_por
+       LEFT JOIN usuarios dec ON dec.id = co.decidida_por
+      WHERE co.estado = $1
+      ORDER BY co.solicitada_en ${estado === 'PENDIENTE' ? 'ASC' : 'DESC'}
+      LIMIT 200`,
+    [estado],
+  );
+  res.json(rows);
+});
+
+const decisionCorreccionSchema = z.object({
+  estado: z.enum(['APROBADA', 'RECHAZADA']),
+  comentario: z.string().trim().max(255).optional().nullable().transform((v) => v || null),
+});
+
+// PUT /api/admin/correcciones/:id → aprobar (se aplica la nota) o rechazar
+router.put('/correcciones/:id', async (req, res) => {
+  const id = idParam(req);
+  const d = decisionCorreccionSchema.parse(req.body);
+  const resultado = await transaccion(async (client) => {
+    const { rows } = await client.query("SELECT * FROM correcciones WHERE id = $1 AND estado = 'PENDIENTE' FOR UPDATE", [id]);
+    const co = rows[0];
+    if (!co) throw new HttpError(409, 'La corrección no existe o ya fue decidida');
+    if (d.estado === 'APROBADA') {
+      if (co.nota_nueva == null) {
+        await client.query('DELETE FROM notas_prueba WHERE prueba_id = $1 AND estudiante_id = $2', [co.prueba_id, co.estudiante_id]);
+      } else {
+        await client.query(
+          `INSERT INTO notas_prueba (prueba_id, estudiante_id, nota) VALUES ($1, $2, $3)
+           ON CONFLICT (prueba_id, estudiante_id) DO UPDATE SET nota = EXCLUDED.nota`,
+          [co.prueba_id, co.estudiante_id, co.nota_nueva],
+        );
+      }
+    }
+    await client.query('UPDATE correcciones SET estado = $1, comentario = $2, decidida_por = $3, decidida_en = now() WHERE id = $4', [
+      d.estado, d.comentario, req.usuario.id, id,
+    ]);
+    return co;
+  });
+  req.log.info({ correccionId: id, estado: d.estado, pruebaId: resultado.prueba_id }, 'Corrección de nota decidida');
+  res.json({ ok: true, estado: d.estado });
 });
 
 export default router;

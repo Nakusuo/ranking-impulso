@@ -20,6 +20,14 @@ if (!process.env.DATABASE_URL) {
 const PASSWORD_DEMO = process.env.SEED_PASSWORD || 'Impulso2026';
 const COLEGIO = { nombre: 'I.E. Impulso', codigoModular: '0123456', ugel: 'UGEL 03', dominio: 'impulso.edu.pe' };
 const ANIO = 2026;
+// Tipos de evaluación con su peso. Los datos de prueba usan solo la prueba semanal (id 1).
+const TIPOS_EVALUACION = [
+  ['Prueba semanal', 40],
+  ['Tarea', 20],
+  ['Exposición', 15],
+  ['Examen bimestral', 25],
+];
+const BIMESTRES_CERRADOS = 3; // de marzo a setiembre ya están cerrados; noviembre sigue abierto
 const MESES = [3, 4, 5, 6, 7, 8, 9, 10, 11]; // año escolar: marzo a noviembre
 const SEMANAS = 4;
 const SEMANAS_ULTIMO_MES = 3; // en noviembre falta registrar la semana 4 (se hace en vivo en la demo)
@@ -252,7 +260,7 @@ async function main() {
           for (let s = 1; s <= semanas; s++) {
             const pruebaId = pruebas.length + 1;
             const tema = c.temas[(m * SEMANAS + s - 1) % c.temas.length];
-            pruebas.push([pruebaId, aula.id, c.id, periodo.id, s, fechaDePrueba(periodo.mes, s), tema,
+            pruebas.push([pruebaId, aula.id, c.id, periodo.id, 1, s, fechaDePrueba(periodo.mes, s), tema,
               nivel === 'PRIMARIA' ? tutorId : docenteDe.get(c.nombre)]);
             for (const e of delAula) {
               if (rnd() < 0.02) continue; // faltó a la prueba
@@ -338,12 +346,18 @@ async function main() {
       [ANIO_ID, ANIO, MESES[0], MESES.at(-1)],
     );
     for (const t of dividirEnTramos(MESES[0], MESES.at(-1), 'BIMESTRE')) {
-      await client.query('INSERT INTO tramos (anio_id, numero, mes_inicio, mes_fin) VALUES ($1, $2, $3, $4)', [
-        ANIO_ID, t.numero, t.mesInicio, t.mesFin,
-      ]);
+      const cerrado = t.numero <= BIMESTRES_CERRADOS;
+      await client.query(
+        'INSERT INTO tramos (anio_id, numero, mes_inicio, mes_fin, cerrado, cerrado_en, cerrado_por) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+        [ANIO_ID, t.numero, t.mesInicio, t.mesFin, cerrado, cerrado ? `${ANIO}-${String(t.mesFin + 1).padStart(2, '0')}-03` : null, null],
+      );
+    }
+    for (const [i, [nombre, peso]] of TIPOS_EVALUACION.entries()) {
+      await client.query('INSERT INTO tipos_evaluacion (id, nombre, peso, orden) VALUES ($1, $2, $3, $4)', [i + 1, nombre, peso, i]);
     }
     await insertarLote(client, 'usuarios', ['id', 'nombre', 'email', 'password_hash', 'rol'],
       ['int', 'text', 'text', 'text', 'rol_usuario'], usuarios);
+    await client.query('UPDATE tramos SET cerrado_por = 1 WHERE cerrado'); // los cerró la directora
     await insertarLote(client, 'cursos', ['id', 'nombre', 'nivel', 'priorizado'], ['int', 'text', 'nivel_educativo', 'bool'], cursos);
     await insertarLote(client, 'periodos', ['id', 'anio_id', 'anio', 'mes'], ['int', 'int', 'int', 'int'],
       periodos.map((p) => [p.id, ANIO_ID, p.anio, p.mes]));
@@ -353,8 +367,8 @@ async function main() {
     await insertarLote(client, 'estudiantes', ['id', 'nombres', 'apellidos', 'codigo', 'dni', 'usuario_id'],
       ['int', 'text', 'text', 'text', 'text', 'int'], estudiantes);
     await insertarLote(client, 'matriculas', ['estudiante_id', 'aula_id', 'anio_id'], ['int', 'int', 'int'], matriculas);
-    await insertarLote(client, 'pruebas', ['id', 'aula_id', 'curso_id', 'periodo_id', 'semana', 'fecha', 'tema', 'creado_por'],
-      ['int', 'int', 'int', 'int', 'int', 'date', 'text', 'int'], pruebas);
+    await insertarLote(client, 'pruebas', ['id', 'aula_id', 'curso_id', 'periodo_id', 'tipo_id', 'semana', 'fecha', 'tema', 'creado_por'],
+      ['int', 'int', 'int', 'int', 'int', 'int', 'date', 'text', 'int'], pruebas);
     await insertarLote(client, 'notas_prueba', ['prueba_id', 'estudiante_id', 'nota'], ['int', 'int', 'int'], notasPrueba);
     await insertarLote(client, 'registros_mensuales',
       ['id', 'estudiante_id', 'periodo_id', 'asistencia_pct', 'puntualidad_pct', 'tareas_pct', 'lectura_pct',
@@ -368,7 +382,7 @@ async function main() {
       ['int', 'int', 'text', 'estado_meta', 'int'], metas);
 
     // Como insertamos ids a mano, movemos los contadores para que los nuevos registros sigan numerando bien.
-    for (const tabla of ['usuarios', 'anios_escolares', 'cursos', 'periodos', 'aulas', 'estudiantes', 'pruebas', 'registros_mensuales']) {
+    for (const tabla of ['usuarios', 'tipos_evaluacion', 'anios_escolares', 'cursos', 'periodos', 'aulas', 'estudiantes', 'pruebas', 'registros_mensuales']) {
       await client.query(`SELECT setval(pg_get_serial_sequence('${tabla}', 'id'), (SELECT max(id) FROM ${tabla}))`);
     }
     await client.query('COMMIT');

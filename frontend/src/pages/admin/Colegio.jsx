@@ -8,6 +8,7 @@ import {
   Campo,
   Cargando,
   Casilla,
+  Confirmar,
   ErrorFormulario,
   MESES,
   Modal,
@@ -16,6 +17,7 @@ import {
   useApi,
   useAviso,
 } from '../../components/ui.jsx';
+import { IconoCandado } from '../../components/Iconos.jsx';
 
 const ESTADO_ANIO = { ACTIVO: 'En curso', PREPARACION: 'En preparación', CERRADO: 'Cerrado' };
 const NOMBRE_TRAMO = { BIMESTRE: 'Bimestre', TRIMESTRE: 'Trimestre' };
@@ -294,6 +296,28 @@ export default function Colegio() {
   const colegio = useApi('/admin/colegio');
   const anios = useApi('/admin/anios');
   const [editando, setEditando] = useState(null);
+  const [cierre, setCierre] = useState(null); // { anio, tramo }
+  const [cerrando, setCerrando] = useState(false);
+  const avisar = useAviso();
+
+  const cambiarCierre = async () => {
+    const { anio, tramo } = cierre;
+    setCerrando(true);
+    try {
+      await api(`/admin/anios/${anio.id}/tramos/${tramo.numero}/${tramo.cerrado ? 'reabrir' : 'cerrar'}`, { method: 'POST' });
+      avisar(
+        tramo.cerrado
+          ? `${NOMBRE_TRAMO[anio.tipoTramo]} ${tramo.numero} reabierto: los profesores pueden volver a editar sus notas`
+          : `${NOMBRE_TRAMO[anio.tipoTramo]} ${tramo.numero} cerrado: sus notas quedan fijas`,
+      );
+      setCierre(null);
+      anios.recargar();
+    } catch (err) {
+      avisar(err.message, 'error');
+    } finally {
+      setCerrando(false);
+    }
+  };
 
   if (colegio.cargando || anios.cargando) return <Cargando texto="Cargando datos del colegio" />;
   if (colegio.error || anios.error) return <CajaError error={colegio.error || anios.error} alReintentar={() => (colegio.recargar(), anios.recargar())} />;
@@ -331,11 +355,22 @@ export default function Colegio() {
               </div>
               <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                 {a.tramos.map((t) => (
-                  <li key={t.numero} className="rounded-xl bg-superficie-2 px-3 py-2 text-sm">
-                    <span className="font-semibold">
-                      {NOMBRE_TRAMO[a.tipoTramo]} {t.numero}
+                  <li key={t.numero} className="flex items-center justify-between gap-2 rounded-xl bg-superficie-2 px-3 py-2 text-sm">
+                    <span>
+                      <span className="flex items-center gap-1.5 font-semibold">
+                        {t.cerrado && <IconoCandado className="size-4" />}
+                        {NOMBRE_TRAMO[a.tipoTramo]} {t.numero}
+                      </span>
+                      <span className="block text-texto-suave">
+                        {rangoMeses(t.mesInicio, t.mesFin)}
+                        {t.cerrado ? ', cerrado' : ''}
+                      </span>
                     </span>
-                    <span className="block text-texto-suave">{rangoMeses(t.mesInicio, t.mesFin)}</span>
+                    {a.estado === 'ACTIVO' && (
+                      <Boton variante="fantasma" className="!px-3" onClick={() => setCierre({ anio: a, tramo: t })}>
+                        {t.cerrado ? 'Reabrir' : 'Cerrar'}
+                      </Boton>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -346,6 +381,23 @@ export default function Colegio() {
           )}
         </section>
       </div>
+
+      <Confirmar
+        abierto={!!cierre}
+        titulo={cierre ? `${cierre.tramo.cerrado ? 'Reabrir' : 'Cerrar'} el ${NOMBRE_TRAMO[cierre.anio.tipoTramo].toLowerCase()} ${cierre.tramo.numero}` : ''}
+        mensaje={
+          !cierre
+            ? ''
+            : cierre.tramo.cerrado
+              ? 'Los profesores podrán volver a cambiar sus notas y su asistencia sin pedir corrección. Úsalo solo si se cerró por error.'
+              : 'Sus notas y su asistencia quedan fijas: para cambiar una nota, el profesor deberá pedirte una corrección. La libreta de este periodo queda como final.'
+        }
+        textoConfirmar={cierre?.tramo.cerrado ? 'Reabrir' : 'Cerrar'}
+        variante={cierre?.tramo.cerrado ? 'peligro' : 'primario'}
+        cargando={cerrando}
+        alConfirmar={cambiarCierre}
+        alCerrar={() => setCierre(null)}
+      />
 
       <Modal abierto={!!editando} alCerrar={() => setEditando(null)} titulo={editando ? `Año escolar ${editando.anio}` : ''}>
         {editando && (

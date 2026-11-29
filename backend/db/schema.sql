@@ -2,11 +2,11 @@
 -- Se borra y se vuelve a crear todo cada vez que se ejecuta `npm run db:setup`.
 -- Cada colegio tiene su propia instalación (su propia base de datos).
 
-DROP TABLE IF EXISTS metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
+DROP TABLE IF EXISTS correcciones, asistencias, tipos_evaluacion, metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
   notas, registros_mensuales, periodos, tramos, cursos, matriculas, estudiantes, aulas, anios_escolares,
   colegio, usuarios CASCADE;
 DROP TYPE IF EXISTS rol_usuario, nivel_educativo, estado_decision, estado_meta, tipo_beneficio,
-  estado_anio, tipo_tramo, estado_estudiante, resultado_anio;
+  estado_anio, tipo_tramo, estado_estudiante, resultado_anio, estado_asistencia, estado_correccion;
 
 -- El tutor es un DOCENTE con un aula a su cargo (aulas.tutor_id): no es un rol aparte.
 CREATE TYPE rol_usuario AS ENUM ('DIRECTOR', 'DOCENTE', 'ESTUDIANTE');
@@ -18,6 +18,8 @@ CREATE TYPE estado_anio AS ENUM ('PREPARACION', 'ACTIVO', 'CERRADO');
 CREATE TYPE tipo_tramo AS ENUM ('BIMESTRE', 'TRIMESTRE');
 CREATE TYPE estado_estudiante AS ENUM ('ACTIVO', 'RETIRADO', 'EGRESADO');
 CREATE TYPE resultado_anio AS ENUM ('PROMOVIDO', 'REPITE', 'RETIRADO', 'EGRESADO');
+CREATE TYPE estado_asistencia AS ENUM ('PRESENTE', 'TARDE', 'FALTA', 'JUSTIFICADA');
+CREATE TYPE estado_correccion AS ENUM ('PENDIENTE', 'APROBADA', 'RECHAZADA');
 
 /* ---------- El colegio (una sola fila) ---------- */
 
@@ -67,7 +69,9 @@ CREATE TABLE tramos (
   numero     SMALLINT NOT NULL,
   mes_inicio SMALLINT NOT NULL CHECK (mes_inicio BETWEEN 1 AND 12),
   mes_fin    SMALLINT NOT NULL CHECK (mes_fin BETWEEN 1 AND 12),
-  cerrado    BOOLEAN  NOT NULL DEFAULT false,
+  cerrado    BOOLEAN  NOT NULL DEFAULT false,   -- cerrado: sus notas solo cambian con una corrección autorizada
+  cerrado_en  TIMESTAMPTZ,
+  cerrado_por INTEGER REFERENCES usuarios(id),
   UNIQUE (anio_id, numero),
   CHECK (mes_fin >= mes_inicio)
 );
@@ -137,19 +141,30 @@ CREATE TABLE asignaciones (
   UNIQUE (aula_id, curso_id)                  -- un profesor por curso en cada aula
 );
 
-/* ---------- Pruebas semanales (las registra el profesor del curso) ---------- */
+/* ---------- Evaluaciones (las registra el profesor del curso) ---------- */
 
+-- Tipos de evaluación con su peso (los configura la dirección). El promedio del curso en un periodo
+-- primero promedia las notas de cada tipo y luego combina los tipos según su peso.
+CREATE TABLE tipos_evaluacion (
+  id     SERIAL PRIMARY KEY,
+  nombre VARCHAR(40) NOT NULL UNIQUE,
+  peso   SMALLINT    NOT NULL CHECK (peso BETWEEN 1 AND 100),
+  activo BOOLEAN     NOT NULL DEFAULT true,
+  orden  SMALLINT    NOT NULL DEFAULT 0
+);
+
+-- Cada evaluación (prueba semanal, tarea, examen...) de un curso en un aula. La tabla conserva el nombre "pruebas".
 CREATE TABLE pruebas (
   id         SERIAL PRIMARY KEY,
   aula_id    INTEGER  NOT NULL REFERENCES aulas(id),
   curso_id   INTEGER  NOT NULL REFERENCES cursos(id),
-  periodo_id INTEGER  NOT NULL REFERENCES periodos(id),
-  semana     SMALLINT NOT NULL CHECK (semana BETWEEN 1 AND 5),
+  periodo_id INTEGER  NOT NULL REFERENCES periodos(id),  -- el mes de la fecha
+  tipo_id    INTEGER  NOT NULL REFERENCES tipos_evaluacion(id),
+  semana     SMALLINT NOT NULL CHECK (semana BETWEEN 1 AND 5), -- semana del mes, se calcula con la fecha
   fecha      DATE     NOT NULL,
   tema       VARCHAR(120) NOT NULL,
   creado_por INTEGER  REFERENCES usuarios(id),
-  creado_en  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (aula_id, curso_id, periodo_id, semana) -- una prueba por curso y semana
+  creado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE notas_prueba (
@@ -157,6 +172,36 @@ CREATE TABLE notas_prueba (
   estudiante_id INTEGER  NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
   nota          SMALLINT NOT NULL CHECK (nota BETWEEN 0 AND 20),
   PRIMARY KEY (prueba_id, estudiante_id)
+);
+
+-- Pedidos para cambiar una nota de un bimestre cerrado. La dirección los aprueba o rechaza.
+CREATE TABLE correcciones (
+  id            SERIAL PRIMARY KEY,
+  prueba_id     INTEGER  NOT NULL REFERENCES pruebas(id) ON DELETE CASCADE,
+  estudiante_id INTEGER  NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  nota_anterior SMALLINT CHECK (nota_anterior BETWEEN 0 AND 20),
+  nota_nueva    SMALLINT CHECK (nota_nueva BETWEEN 0 AND 20),   -- null: quitar la nota
+  motivo        VARCHAR(255) NOT NULL,
+  estado        estado_correccion NOT NULL DEFAULT 'PENDIENTE',
+  solicitada_por INTEGER REFERENCES usuarios(id),
+  solicitada_en  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decidida_por   INTEGER REFERENCES usuarios(id),
+  decidida_en    TIMESTAMPTZ,
+  comentario     VARCHAR(255)
+);
+-- Un solo pedido pendiente por nota
+CREATE UNIQUE INDEX un_correccion_pendiente ON correcciones (prueba_id, estudiante_id) WHERE estado = 'PENDIENTE';
+
+/* ---------- Asistencia diaria (la pasa el tutor o un profesor del aula) ---------- */
+
+CREATE TABLE asistencias (
+  estudiante_id  INTEGER NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  aula_id        INTEGER NOT NULL REFERENCES aulas(id),
+  fecha          DATE    NOT NULL,
+  estado         estado_asistencia NOT NULL,
+  registrado_por INTEGER REFERENCES usuarios(id),
+  actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (estudiante_id, fecha)            -- un estado por estudiante y día
 );
 
 /* ---------- Hábitos y convivencia del mes (los registra el tutor) ---------- */
@@ -216,6 +261,9 @@ CREATE INDEX idx_aulas_anio ON aulas(anio_id);
 CREATE INDEX idx_periodos_anio ON periodos(anio_id);
 CREATE INDEX idx_registros_periodo ON registros_mensuales(periodo_id);
 CREATE INDEX idx_pruebas_aula_periodo ON pruebas(aula_id, periodo_id);
+CREATE INDEX idx_pruebas_aula_curso ON pruebas(aula_id, curso_id);
+CREATE INDEX idx_asistencias_aula_fecha ON asistencias(aula_id, fecha);
+CREATE INDEX idx_correcciones_estado ON correcciones(estado);
 CREATE INDEX idx_notas_prueba_estudiante ON notas_prueba(estudiante_id);
 CREATE INDEX idx_asignaciones_docente ON asignaciones(docente_id);
 CREATE INDEX idx_metas_estudiante ON metas(estudiante_id);

@@ -39,9 +39,9 @@ flowchart LR
 
 | Rol | Puede |
 |---|---|
-| **Profesor de curso** | Registrar, corregir y eliminar la prueba semanal de cada curso que dicta (CRUD de pruebas y notas) |
+| **Profesor de curso** | Registrar las notas de cada curso que dicta en un registro tipo hoja de cálculo (pruebas, tareas, exposiciones y exámenes, cada tipo con su peso), pasar la asistencia diaria y pedir la corrección de una nota de un bimestre cerrado |
 | **Tutor de aula** | Es un docente con un aula a cargo. Ver las notas de su aula, registrar hábitos y convivencia, ver el ranking, aprobar o descartar beneficios, asignar impulsos (metas cortas), gestionar e importar estudiantes desde Excel |
-| **Estudiante** | Ver sus notas semanales, su promedio mes a mes, su zona, sus impulsos y los beneficios que ganó |
+| **Estudiante** | Ver sus notas, su libreta del bimestre (AD, A, B, C), su asistencia, su promedio mes a mes, su zona, sus impulsos y los beneficios que ganó |
 | **Dirección** | Todo lo del tutor en todas las aulas, consultar años anteriores, y administrar el colegio: datos, año escolar con bimestres o trimestres, cursos, aulas con su tutor y sus profesores, cuentas del personal y el cambio de año (quién pasa de grado) |
 
 Cada colegio usa su propia instalación. Cada año escolar tiene sus aulas y sus matrículas, así el historial de años anteriores se conserva y queda en solo lectura cuando el año cierra.
@@ -160,5 +160,6 @@ Todos los nombres son ficticios. `npm run db:setup` genera siempre los mismos da
 - 13 aulas (7 de primaria y 6 de secundaria), 327 estudiantes con su cuenta y DNI ficticio, 13 tutores, 8 profesores de secundaria y una directora.
 - 4 pruebas semanales por curso y mes, de marzo a noviembre de 2026, con temas reales de cada curso (3150 pruebas, unas 78 mil notas).
 - Hábitos y convivencia de cada mes.
+- Tipos de evaluación con su peso (prueba semanal 40, tarea 20, exposición 15, examen bimestral 25). Los bimestres 1 a 3 ya están cerrados y el 4 sigue abierto, para probar las correcciones.
 - Historial de beneficios aprobados o descartados y de impulsos logrados o no, de marzo a octubre, generado con las mismas reglas de la aplicación.
 - Para la demostración en noviembre: falta la prueba de la semana 4 en todos los cursos, quedan 2 estudiantes por aula sin hábitos registrados y los beneficios del mes están por revisar.

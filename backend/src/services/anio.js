@@ -72,3 +72,49 @@ export async function esCierreDelAnio(periodo) {
 export function exigirAnioAbierto(estado) {
   if (estado === 'CERRADO') throw new HttpError(409, 'El año escolar está cerrado: sus datos ya no se pueden modificar');
 }
+
+/** Bimestres o trimestres de un año, en orden. */
+export async function tramosDelAnio(anioId) {
+  const { rows } = await query(
+    `SELECT t.id, t.numero, t.mes_inicio AS "mesInicio", t.mes_fin AS "mesFin", t.cerrado, t.cerrado_en AS "cerradoEn",
+            an.tipo_tramo AS tipo
+       FROM tramos t JOIN anios_escolares an ON an.id = t.anio_id
+      WHERE t.anio_id = $1 ORDER BY t.numero`,
+    [anioId],
+  );
+  return rows;
+}
+
+/** El bimestre o trimestre al que pertenece un mes. */
+export async function tramoDelPeriodo(periodoId) {
+  const { rows } = await query(
+    `SELECT t.id, t.numero, t.cerrado, an.tipo_tramo AS tipo
+       FROM periodos p
+       JOIN tramos t ON t.anio_id = p.anio_id AND p.mes BETWEEN t.mes_inicio AND t.mes_fin
+       JOIN anios_escolares an ON an.id = p.anio_id
+      WHERE p.id = $1`,
+    [periodoId],
+  );
+  return rows[0] ?? null;
+}
+
+const NOMBRE_TRAMO = { BIMESTRE: 'bimestre', TRIMESTRE: 'trimestre' };
+export const nombreTramo = (t) => `${NOMBRE_TRAMO[t.tipo] ?? 'tramo'} ${t.numero}`;
+
+/** Un bimestre cerrado ya no se edita: sus notas solo cambian con una corrección autorizada por la dirección. */
+export async function exigirTramoAbierto(periodoId, mensaje = 'para cambiar una nota, pide una corrección a la dirección') {
+  const tramo = await tramoDelPeriodo(periodoId);
+  if (tramo?.cerrado) {
+    throw new HttpError(409, `El ${nombreTramo(tramo)} está cerrado: ${mensaje}`);
+  }
+  return tramo;
+}
+
+/** Mes del año escolar al que pertenece una fecha "AAAA-MM-DD" (o null si cae fuera del año). */
+export async function periodoDeFecha(anioId, fecha) {
+  const { rows } = await query(
+    'SELECT id, anio, mes FROM periodos WHERE anio_id = $1 AND anio = $2 AND mes = $3',
+    [anioId, Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7))],
+  );
+  return rows[0] ?? null;
+}

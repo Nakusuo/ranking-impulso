@@ -46,7 +46,9 @@ export async function datosSesion(usuarioId) {
                      WHERE a.tutor_id = u.id AND an.estado = 'ACTIVO') AS "esTutor",
             EXISTS (SELECT 1 FROM asignaciones asg JOIN aulas a ON a.id = asg.aula_id
                       JOIN anios_escolares an ON an.id = a.anio_id
-                     WHERE asg.docente_id = u.id AND an.estado = 'ACTIVO') AS "dictaCursos"
+                     WHERE asg.docente_id = u.id AND an.estado = 'ACTIVO') AS "dictaCursos",
+            CASE WHEN u.rol = 'DIRECTOR'
+                 THEN (SELECT count(*)::int FROM correcciones WHERE estado = 'PENDIENTE') END AS "correccionesPendientes"
        FROM usuarios u WHERE u.id = $1`,
     [usuarioId],
   );

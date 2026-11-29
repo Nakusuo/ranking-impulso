@@ -5,6 +5,8 @@ import { obtenerAulaPermitida } from '../middleware/auth.js';
 import { idParam, idSchema } from '../validacion.js';
 import { SQL_PROMEDIOS_EVALUADOS, cargarDatos, rankingDelMes } from '../services/datosAula.js';
 import { anioDeConsulta, obtenerPeriodo as leerPeriodo, periodoActual } from '../services/anio.js';
+import { elegirTramo, libretaDelAula } from '../services/libreta.js';
+import { DIAS_MINIMOS_ASISTENCIA } from '../services/calificacion.js';
 
 // Rutas del tutor de aula y de la dirección
 const router = Router();
@@ -69,9 +71,12 @@ router.get('/:id/registros', async (req, res) => {
   res.json({
     aula,
     periodo,
+    diasMinimosAsistencia: DIAS_MINIMOS_ASISTENCIA,
     estudiantes: base.estudiantes.map((e) => ({
       ...e,
       registro: base.registros.get(`${e.id}-${periodo.id}`) ?? null,
+      // Si hay asistencia diaria del mes, la asistencia y la puntualidad se calculan solas
+      asistenciaDiaria: base.asistencia.get(`${e.id}-${periodo.id}`) ?? null,
       cursosConNota: (base.notas.get(`${e.id}-${periodo.id}`) ?? []).length,
     })),
   });
@@ -104,6 +109,20 @@ router.get('/:id/notas', async (req, res) => {
       ...e,
       notas: Object.fromEntries((base.notas.get(`${e.id}-${periodo.id}`) ?? []).map((n) => [n.cursoId, n])),
     })),
+  });
+});
+
+// GET /api/aulas/:id/libreta?tramo=N → promedio de cada curso del bimestre con su letra, y la asistencia
+router.get('/:id/libreta', async (req, res) => {
+  const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
+  const { tramo, tramos } = await elegirTramo(aula.anio_id, req.query.tramo);
+  const { rows: colegio } = await query('SELECT nombre, codigo_modular AS "codigoModular" FROM colegio WHERE id = 1');
+  res.json({
+    colegio: colegio[0] ?? null,
+    aula: { id: aula.id, nombre: aula.nombre, nivel: aula.nivel, grado: aula.grado, anio: aula.anio },
+    tramos: tramos.map(({ numero, mesInicio, mesFin, cerrado, tipo }) => ({ numero, mesInicio, mesFin, cerrado, tipo })),
+    tramo: { numero: tramo.numero, mesInicio: tramo.mesInicio, mesFin: tramo.mesFin, cerrado: tramo.cerrado, tipo: tramo.tipo },
+    ...(await libretaDelAula(aula, tramo)),
   });
 });
 

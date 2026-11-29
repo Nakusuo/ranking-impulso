@@ -20,6 +20,9 @@ erDiagram
     estudiantes ||--o{ matriculas : "una por año"
     aulas ||--o{ pruebas : "rinde"
     cursos ||--o{ pruebas : "evalúa"
+    tipos_evaluacion ||--o{ pruebas : "tipo y peso"
+    pruebas ||--o{ correcciones : "pedidos de cambio"
+    estudiantes ||--o{ asistencias : "una por día"
     periodos ||--o{ pruebas : "agrupa"
     pruebas ||--o{ notas_prueba : "tiene"
     estudiantes ||--o{ notas_prueba : "obtiene"
@@ -102,9 +105,34 @@ erDiagram
         int aula_id FK
         int curso_id FK
         int periodo_id FK
-        smallint semana "1 a 5, UK por curso"
+        int tipo_id FK
+        smallint semana "1 a 5, sale de la fecha"
         date fecha
         varchar tema
+    }
+    tipos_evaluacion {
+        int id PK
+        varchar nombre UK
+        smallint peso "1 a 100, relativo"
+        boolean activo
+    }
+    correcciones {
+        int id PK
+        int prueba_id FK
+        int estudiante_id FK
+        smallint nota_anterior
+        smallint nota_nueva "null: quitar la nota"
+        varchar motivo
+        enum estado "PENDIENTE, APROBADA, RECHAZADA"
+        int solicitada_por FK
+        int decidida_por FK
+    }
+    asistencias {
+        int estudiante_id PK
+        date fecha PK
+        int aula_id FK
+        enum estado "PRESENTE, TARDE, FALTA, JUSTIFICADA"
+        int registrado_por FK
     }
     notas_prueba {
         int prueba_id PK
@@ -151,7 +179,10 @@ erDiagram
 |---|---|
 | `colegio`, `anios_escolares`, `tramos`, `cursos`, `aulas`, `asignaciones` | La dirección, en Administración |
 | `matriculas` | Al crear o importar estudiantes, y en el cambio de año (resultado de cada estudiante) |
-| `pruebas`, `notas_prueba` | El profesor del curso, cada semana |
+| `pruebas`, `notas_prueba` | El profesor del curso: cada evaluación (prueba, tarea, exposición, examen) y sus notas |
+| `tipos_evaluacion` | La dirección: los tipos y su peso |
+| `asistencias` | El tutor o un profesor del aula, cada día |
+| `correcciones` | El profesor las pide; la dirección las aprueba o rechaza |
 | `registros_mensuales` | El tutor, una vez al mes (hábitos y convivencia) |
 | `decisiones_beneficio` | El tutor, al aprobar o descartar una propuesta |
 | `metas` | El tutor, al asignar impulsos |
@@ -169,7 +200,8 @@ erDiagram
 | Un aula por grado y sección en cada año | `UNIQUE (anio_id, nivel, grado, seccion)` |
 | Secundaria solo hasta 5.° | `CHECK (nivel = 'PRIMARIA' OR grado <= 5)` |
 | Un registro por estudiante y mes | `UNIQUE (estudiante_id, periodo_id)` |
-| Una prueba por curso, aula, mes y semana | `UNIQUE (aula_id, curso_id, periodo_id, semana)` |
+| Un estado de asistencia por estudiante y día | `PRIMARY KEY (estudiante_id, fecha)` en `asistencias` |
+| Un solo pedido de corrección pendiente por nota | Índice único parcial `WHERE estado = 'PENDIENTE'` |
 | Una nota por estudiante en cada prueba | `PRIMARY KEY (prueba_id, estudiante_id)` |
 | Un profesor por curso en cada aula | `UNIQUE (aula_id, curso_id)` en `asignaciones` |
 | Una decisión por beneficio, estudiante y mes | `UNIQUE (estudiante_id, beneficio_codigo, periodo_id)` |
@@ -188,7 +220,7 @@ Un año pasa por tres estados: `PREPARACION` (la dirección lo arma y nadie más
 
 ## Qué no se guarda
 
-El **promedio del mes** (de las pruebas semanales), el **índice**, el **puesto**, la **zona** y las **propuestas de beneficios** se calculan al pedirlos (ver [CALCULO_DEL_INDICE.md](CALCULO_DEL_INDICE.md)). Guardarlos obligaría a recalcularlos cada vez que cambia una nota, con riesgo de que queden desactualizados.
+El **promedio del mes** y la **libreta del bimestre** (de las evaluaciones), la **asistencia del mes** (de la asistencia diaria), el **índice**, el **puesto**, la **zona** y las **propuestas de beneficios** se calculan al pedirlos (ver [CALCULO_DEL_INDICE.md](CALCULO_DEL_INDICE.md)). Guardarlos obligaría a recalcularlos cada vez que cambia una nota, con riesgo de que queden desactualizados.
 
 ## Tablas futuras (solo documentadas)
 

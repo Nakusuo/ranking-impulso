@@ -8,7 +8,7 @@ Cada componente se lleva a una escala de 0 a 100.
 
 | Componente | Qué mide | Cálculo |
 |---|---|---|
-| **R** Rendimiento | Notas del mes | Primero, el promedio de cada curso con sus pruebas semanales del mes. Luego, el promedio ponderado de los cursos (priorizados valen doble) ÷ 20 × 100 |
+| **R** Rendimiento | Notas del mes | Primero, el promedio de cada curso en el mes: se promedia cada tipo de evaluación (pruebas, tareas, exposiciones, examen) y los tipos se combinan según su peso. Luego, el promedio ponderado de los cursos (priorizados valen doble) ÷ 20 × 100 |
 | **M** Mejora | Cambio respecto al mes anterior | 50 + (promedio actual − promedio anterior) × 10, limitado entre 0 y 100. Sin mes anterior: 50 |
 | **H** Hábitos | Constancia | Promedio de asistencia %, puntualidad %, tareas % y hora de lectura % |
 | **C** Convivencia | Rúbrica del tutor | (participación + respeto + trabajo en equipo − 3) ÷ 9 × 100 |
@@ -49,7 +49,7 @@ Además:
 
 ## Ejemplo resuelto (secundaria)
 
-Promedio del mes en cada curso, ya calculado con sus pruebas semanales (P = priorizado, vale doble):
+Promedio del mes en cada curso, ya calculado con sus evaluaciones (P = priorizado, vale doble):
 
 | Curso | Nota | Peso | Nota × peso |
 |---|---|---|---|
@@ -88,7 +88,9 @@ node -e 'import("./src/services/indice.js").then(({ promedioPonderado, component
 # 15.5 { R: 77.5, M: 65, H: 85, C: 77.8 } 75.3
 ```
 
-Un estudiante entra al ranking del mes cuando tiene notas de pruebas y su registro de hábitos y convivencia; si falta alguno, aparece en la lista "sin registro".
+La asistencia y la puntualidad de **H** salen de la asistencia diaria cuando el estudiante tiene al menos 5 días registrados en el mes; si no, se usa el porcentaje que escribió el tutor.
+
+Un estudiante entra al ranking del mes cuando tiene notas y su registro de hábitos y convivencia; si falta alguno, aparece en la lista "sin registro".
 
 Con el ranking listo, el sistema propone los beneficios del mes: ver [BENEFICIOS.md](BENEFICIOS.md).
 

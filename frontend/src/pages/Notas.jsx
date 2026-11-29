@@ -22,8 +22,9 @@ export default function Notas() {
       <section className="tarjeta p-6">
         <h2 className="font-bold">Notas de {nombreMes(periodo)}</h2>
         <p className="mt-1 text-sm text-texto-suave">
-          Cada celda es el promedio de las pruebas semanales del curso en el mes. Las registra el profesor de cada curso; los
-          cursos priorizados valen doble en el promedio general. En rojo, promedios de 10 o menos.
+          Cada celda es el promedio del curso en el mes: pruebas, tareas, exposiciones y exámenes, combinados según el peso de
+          cada tipo. Las registra el profesor de cada curso; los cursos priorizados valen doble en el promedio general. En
+          rojo, promedios de 10 o menos.
         </p>
       </section>
 
@@ -37,8 +38,8 @@ export default function Notas() {
               {cursos.map((c) => (
                 <th key={c.id} scope="col" className="px-3 py-3 text-right align-bottom font-semibold">
                   <Link
-                    to={`/cursos/${aula.id}/${c.id}?periodo=${periodo.id}&desde=notas`}
-                    title={`${c.nombre}. Profesor(a): ${c.docente ?? 'sin asignar'}. Ver sus pruebas`}
+                    to={`/cursos/${aula.id}/${c.id}?mes=${periodo.mes}&desde=notas`}
+                    title={`${c.nombre}. Profesor(a): ${c.docente ?? 'sin asignar'}. Ver su registro de notas`}
                     className="block hover:text-acento"
                   >
                     <span className="block text-texto">
@@ -46,7 +47,7 @@ export default function Notas() {
                       {c.priorizado && <span className="text-acento"> x2</span>}
                     </span>
                     <span className="block font-normal">
-                      {c.pruebas.length} {c.pruebas.length === 1 ? 'prueba' : 'pruebas'}
+                      {c.pruebas.length} {c.pruebas.length === 1 ? 'evaluación' : 'evaluaciones'}
                     </span>
                   </Link>
                 </th>
@@ -65,7 +66,7 @@ export default function Notas() {
                     <td
                       key={c.id}
                       className={`px-3 py-2.5 text-right tabular-nums ${claseNota(n?.nota)}`}
-                      title={n ? `${n.pruebas} ${n.pruebas === 1 ? 'prueba' : 'pruebas'}` : 'Sin notas este mes'}
+                      title={n ? `${n.pruebas} ${n.pruebas === 1 ? 'nota' : 'notas'}` : 'Sin notas este mes'}
                     >
                       {n ? uno(n.nota) : 'Sin nota'}
                     </td>
@@ -91,7 +92,7 @@ export default function Notas() {
           </tfoot>
         </table>
       </div>
-      <p className="text-xs text-texto-suave">Toca el nombre de un curso para ver sus pruebas semanales.</p>
+      <p className="text-xs text-texto-suave">Toca el nombre de un curso para abrir su registro de notas del bimestre.</p>
     </div>
   );
 }
