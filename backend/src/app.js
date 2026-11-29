@@ -13,6 +13,9 @@ import registrosRoutes from './routes/registros.js';
 import pruebasRoutes from './routes/pruebas.js';
 import beneficiosRoutes from './routes/beneficios.js';
 import estudianteRoutes from './routes/estudiante.js';
+import adminRoutes from './routes/admin.js';
+import { anioDeConsulta, periodosDelAnio } from './services/anio.js';
+import { idSchema } from './validacion.js';
 
 export const app = express();
 
@@ -44,16 +47,24 @@ app.get('/', (req, res) => res.json({ api: 'Ranking Impulso', docs: '/api/health
 
 app.use('/api/auth', authRoutes);
 
+// Nombre del colegio (público): se muestra en el login
+app.get('/api/colegio', async (req, res) => {
+  const { rows } = await query('SELECT nombre FROM colegio WHERE id = 1');
+  res.json({ nombre: rows[0]?.nombre ?? 'Ranking Impulso' });
+});
+
 // Todo lo que sigue exige token JWT
 app.use('/api', requiereAuth);
 
-// Permisos por rol, según el prefijo de la ruta
-const gestion = requiereRol('TUTOR', 'DIRECTOR');
-const profesores = requiereRol('DOCENTE', 'TUTOR', 'DIRECTOR');
-app.use(['/api/aulas', '/api/estudiantes', '/api/registros', '/api/beneficios', '/api/metas'], gestion);
-app.use(['/api/mis-cursos', '/api/pruebas'], profesores);
+// Permisos por rol, según el prefijo de la ruta.
+// El tutor es un docente: cada ruta revisa además que el aula sea suya (obtenerAulaPermitida).
+const personal = requiereRol('DOCENTE', 'DIRECTOR');
+app.use(['/api/aulas', '/api/estudiantes', '/api/registros', '/api/beneficios', '/api/metas'], personal);
+app.use(['/api/mis-cursos', '/api/pruebas'], personal);
 app.use('/api/mi-avance', requiereRol('ESTUDIANTE'));
+app.use('/api/admin', requiereRol('DIRECTOR'));
 
+app.use('/api/admin', adminRoutes); // datos del colegio, año escolar, cursos, aulas y personal
 app.use('/api/aulas', aulasRoutes); // tutor y dirección
 app.use('/api/estudiantes', estudiantesRoutes);
 app.use('/api/registros', registrosRoutes);
@@ -66,16 +77,21 @@ app.get('/api/cursos', async (req, res) => {
   const nivel = ['PRIMARIA', 'SECUNDARIA'].includes(req.query.nivel) ? req.query.nivel : null;
   const { rows } = await query(
     `SELECT id, nombre, priorizado, nivel FROM cursos
-      WHERE $1::nivel_educativo IS NULL OR nivel IS NULL OR nivel = $1
+      WHERE activo AND ($1::nivel_educativo IS NULL OR nivel = $1)
       ORDER BY priorizado DESC, id`,
     [nivel],
   );
   res.json(rows);
 });
 
+// GET /api/periodos?anio=ID | ?aula=ID → meses del año escolar que ya empezaron (sin filtro, los del año activo)
 app.get('/api/periodos', async (req, res) => {
-  const { rows } = await query('SELECT id, anio, mes FROM periodos ORDER BY anio DESC, mes DESC');
-  res.json(rows);
+  if (req.query.aula) {
+    const { rows } = await query('SELECT anio_id FROM aulas WHERE id = $1', [idSchema.parse(req.query.aula)]);
+    return res.json(rows[0] ? await periodosDelAnio(rows[0].anio_id) : []);
+  }
+  const anio = await anioDeConsulta(req);
+  res.json(anio ? await periodosDelAnio(anio.id) : []);
 });
 
 app.use((req, res) => res.status(404).json({ error: `Ruta no encontrada: ${req.method} ${req.path}` }));

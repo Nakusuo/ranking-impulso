@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api } from '../api.js';
-import { useAuth } from '../auth.jsx';
 import {
   Boton,
   CajaError,
@@ -168,10 +167,9 @@ function FormPrueba({ prueba, estudiantes, periodo, aulaId, cursoId, semanasUsad
 }
 
 export default function PruebasCurso() {
-  const { usuario } = useAuth();
   const { aulaId, cursoId } = useParams();
   const [params, setParams] = useSearchParams();
-  const periodos = useApi('/periodos');
+  const periodos = useApi(`/periodos?aula=${aulaId}`);
   const periodo = periodos.datos?.find((p) => String(p.id) === params.get('periodo')) ?? periodos.datos?.[0];
   const lista = useApi(periodo ? `/pruebas?aula=${aulaId}&curso=${cursoId}&periodo=${periodo.id}` : null);
   const [editando, setEditando] = useState(null); // { prueba, estudiantes } o { nueva: true }
@@ -215,8 +213,8 @@ export default function PruebasCurso() {
   return (
     <div className="space-y-6">
       <div>
-        {usuario.rol === 'DOCENTE' || params.get('desde') !== 'notas' ? (
-          <Link to={usuario.rol === 'DOCENTE' ? '/' : '/cursos'} className="text-sm font-semibold text-texto-suave hover:text-texto">
+        {params.get('desde') !== 'notas' ? (
+          <Link to="/cursos" className="text-sm font-semibold text-texto-suave hover:text-texto">
             Volver a mis cursos
           </Link>
         ) : (

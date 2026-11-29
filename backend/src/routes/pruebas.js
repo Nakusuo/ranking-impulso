@@ -3,26 +3,35 @@ import { query, transaccion } from '../db.js';
 import { HttpError, noEncontrado } from '../errors.js';
 import { obtenerCursoAulaPermitido } from '../middleware/auth.js';
 import { idParam, idSchema, pruebaCrearSchema, pruebaDatosSchema } from '../validacion.js';
+import { anioActivo, exigirAnioAbierto, obtenerPeriodo, periodoActual } from '../services/anio.js';
+import { SQL_ESTUDIANTES_AULA } from '../services/datosAula.js';
 
 // Pruebas semanales: el profesor de cada curso registra la nota de cada estudiante.
 const router = Router();
 
-// GET /api/mis-cursos → cursos que dicta el usuario, con el avance del último mes
+/** El mes debe ser del mismo año escolar que el aula. */
+async function periodoDeAula(periodoId, info) {
+  const periodo = await obtenerPeriodo(periodoId);
+  if (periodo.anioId !== info.anio_id) throw new HttpError(400, 'Ese mes no pertenece al año escolar del aula');
+  return periodo;
+}
+
+// GET /api/mis-cursos → cursos que dicta el usuario en el año activo, con el avance del mes en curso
 router.get('/mis-cursos', async (req, res) => {
-  const { rows: ultimo } = await query('SELECT id, anio, mes FROM periodos ORDER BY anio DESC, mes DESC LIMIT 1');
-  const periodo = ultimo[0] ?? null;
+  const anio = await anioActivo();
+  const periodo = await periodoActual(anio?.id);
   const { rows } = await query(
     `SELECT a.id AS "aulaId", a.nombre AS aula, a.nivel, c.id AS "cursoId", c.nombre AS curso, c.priorizado,
-            (SELECT count(*)::int FROM estudiantes e WHERE e.aula_id = a.id) AS estudiantes,
+            (SELECT count(*)::int FROM matriculas m WHERE m.aula_id = a.id) AS estudiantes,
             (SELECT count(*)::int FROM pruebas p WHERE p.aula_id = a.id AND p.curso_id = c.id AND p.periodo_id = $2) AS "pruebasMes",
             (SELECT round(avg(np.nota), 1)::float FROM notas_prueba np JOIN pruebas p ON p.id = np.prueba_id
               WHERE p.aula_id = a.id AND p.curso_id = c.id AND p.periodo_id = $2) AS "promedioMes"
        FROM asignaciones asg
        JOIN aulas a ON a.id = asg.aula_id
        JOIN cursos c ON c.id = asg.curso_id
-      WHERE asg.docente_id = $1
-      ORDER BY a.nivel, a.grado, a.nombre, c.id`,
-    [req.usuario.id, periodo?.id ?? 0],
+      WHERE asg.docente_id = $1 AND a.anio_id = $3
+      ORDER BY a.nivel, a.grado, a.seccion, c.id`,
+    [req.usuario.id, periodo?.id ?? 0, anio?.id ?? 0],
   );
   res.json({ periodo, cursos: rows });
 });
@@ -33,6 +42,7 @@ router.get('/pruebas', async (req, res) => {
   const cursoId = idSchema.parse(req.query.curso);
   const periodoId = idSchema.parse(req.query.periodo);
   const info = await obtenerCursoAulaPermitido(aulaId, cursoId, req.usuario);
+  await periodoDeAula(periodoId, info);
   const { rows } = await query(
     `SELECT p.id, p.semana, p.fecha, p.tema,
             count(np.*)::int AS "conNota",
@@ -43,12 +53,12 @@ router.get('/pruebas', async (req, res) => {
       GROUP BY p.id ORDER BY p.semana`,
     [aulaId, cursoId, periodoId],
   );
-  const { rows: estudiantes } = await query(
-    'SELECT id, nombres, apellidos, codigo FROM estudiantes WHERE aula_id = $1 ORDER BY apellidos, nombres',
-    [aulaId],
-  );
+  const { rows: estudiantes } = await query(SQL_ESTUDIANTES_AULA, [aulaId]);
   res.json({
-    info: { ...info, puedeEditar: info.docente_id === req.usuario.id || req.usuario.rol === 'DIRECTOR' },
+    info: {
+      ...info,
+      puedeEditar: info.anio_estado !== 'CERRADO' && (info.docente_id === req.usuario.id || req.usuario.rol === 'DIRECTOR'),
+    },
     totalEstudiantes: estudiantes.length,
     estudiantes,
     pruebas: rows,
@@ -67,7 +77,10 @@ async function leerPrueba(id, usuario, opciones) {
 async function validarEstudiantes(client, aulaId, notas) {
   if (!notas.length) return;
   const ids = notas.map((n) => n.estudianteId);
-  const { rows } = await client.query('SELECT count(*)::int AS n FROM estudiantes WHERE id = ANY($1::int[]) AND aula_id = $2', [ids, aulaId]);
+  const { rows } = await client.query(
+    'SELECT count(*)::int AS n FROM matriculas WHERE estudiante_id = ANY($1::int[]) AND aula_id = $2',
+    [ids, aulaId],
+  );
   if (rows[0].n !== ids.length) throw new HttpError(400, 'Hay estudiantes que no pertenecen al aula');
 }
 
@@ -86,8 +99,10 @@ router.get('/pruebas/:id', async (req, res) => {
   const { prueba, info } = await leerPrueba(idParam(req), req.usuario);
   const { rows } = await query(
     `SELECT e.id, e.nombres, e.apellidos, e.codigo, np.nota
-       FROM estudiantes e LEFT JOIN notas_prueba np ON np.estudiante_id = e.id AND np.prueba_id = $1
-      WHERE e.aula_id = $2 ORDER BY e.apellidos, e.nombres`,
+       FROM estudiantes e
+       JOIN matriculas m ON m.estudiante_id = e.id
+       LEFT JOIN notas_prueba np ON np.estudiante_id = e.id AND np.prueba_id = $1
+      WHERE m.aula_id = $2 ORDER BY e.apellidos, e.nombres`,
     [prueba.id, prueba.aula_id],
   );
   res.json({ ...prueba, curso: info.curso, aula: info.aula, estudiantes: rows });
@@ -96,7 +111,9 @@ router.get('/pruebas/:id', async (req, res) => {
 // POST /api/pruebas → registra una prueba semanal con sus notas
 router.post('/pruebas', async (req, res) => {
   const d = pruebaCrearSchema.parse(req.body);
-  await obtenerCursoAulaPermitido(d.aulaId, d.cursoId, req.usuario, { editar: true });
+  const info = await obtenerCursoAulaPermitido(d.aulaId, d.cursoId, req.usuario, { editar: true });
+  exigirAnioAbierto(info.anio_estado);
+  await periodoDeAula(d.periodoId, info);
   const prueba = await transaccion(async (client) => {
     await validarEstudiantes(client, d.aulaId, d.notas);
     const { rows } = await client.query(
@@ -113,7 +130,8 @@ router.post('/pruebas', async (req, res) => {
 
 // PUT /api/pruebas/:id → corrige datos y notas de la prueba
 router.put('/pruebas/:id', async (req, res) => {
-  const { prueba } = await leerPrueba(idParam(req), req.usuario, { editar: true });
+  const { prueba, info } = await leerPrueba(idParam(req), req.usuario, { editar: true });
+  exigirAnioAbierto(info.anio_estado);
   const d = pruebaDatosSchema.parse(req.body);
   const actualizada = await transaccion(async (client) => {
     await validarEstudiantes(client, prueba.aula_id, d.notas);
@@ -130,7 +148,8 @@ router.put('/pruebas/:id', async (req, res) => {
 
 // DELETE /api/pruebas/:id
 router.delete('/pruebas/:id', async (req, res) => {
-  const { prueba } = await leerPrueba(idParam(req), req.usuario, { editar: true });
+  const { prueba, info } = await leerPrueba(idParam(req), req.usuario, { editar: true });
+  exigirAnioAbierto(info.anio_estado);
   await query('DELETE FROM pruebas WHERE id = $1', [prueba.id]);
   req.log.info({ pruebaId: prueba.id }, 'Prueba semanal eliminada');
   res.status(204).end();

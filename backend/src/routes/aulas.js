@@ -1,44 +1,47 @@
 import { Router } from 'express';
 import { query } from '../db.js';
-import { noEncontrado } from '../errors.js';
+import { HttpError } from '../errors.js';
 import { obtenerAulaPermitida } from '../middleware/auth.js';
 import { idParam, idSchema } from '../validacion.js';
 import { SQL_PROMEDIOS_EVALUADOS, cargarDatos, rankingDelMes } from '../services/datosAula.js';
+import { anioDeConsulta, obtenerPeriodo as leerPeriodo, periodoActual } from '../services/anio.js';
 
 // Rutas del tutor de aula y de la dirección
 const router = Router();
 
-async function obtenerPeriodo(req) {
-  const periodoId = idSchema.parse(req.query.periodo);
-  const { rows } = await query('SELECT id, anio, mes FROM periodos WHERE id = $1', [periodoId]);
-  if (!rows[0]) throw noEncontrado('Periodo');
-  return rows[0];
+/** Mes indicado en ?periodo=ID; debe ser del mismo año escolar que el aula. */
+export async function periodoDelAula(req, aula) {
+  const periodo = await leerPeriodo(idSchema.parse(req.query.periodo));
+  if (periodo.anioId !== aula.anio_id) throw new HttpError(400, 'Ese mes no pertenece al año escolar del aula');
+  return { id: periodo.id, anio: periodo.anio, mes: periodo.mes };
 }
 
-// GET /api/aulas → aulas del tutor (la dirección ve todas) con el resumen del último mes
+// GET /api/aulas?anio=ID → aulas del tutor (la dirección ve todas) con el resumen del mes en curso.
+// Sin ?anio, las del año activo.
 router.get('/', async (req, res) => {
   const esDirector = req.usuario.rol === 'DIRECTOR';
-  const { rows: ultimo } = await query('SELECT id, anio, mes FROM periodos ORDER BY anio DESC, mes DESC LIMIT 1');
-  const periodo = ultimo[0] ?? null;
+  const anio = await anioDeConsulta(req);
+  if (!anio) return res.json({ anio: null, periodo: null, aulas: [] });
+  const periodo = await periodoActual(anio.id);
   const { rows } = await query(
     `WITH prom AS (${SQL_PROMEDIOS_EVALUADOS})
      SELECT a.id, a.nombre, a.nivel, a.grado, u.nombre AS tutor,
-            (SELECT count(*)::int FROM estudiantes e WHERE e.aula_id = a.id) AS total_estudiantes,
-            (SELECT count(*)::int FROM registros_mensuales r JOIN estudiantes e ON e.id = r.estudiante_id
-              WHERE e.aula_id = a.id AND r.periodo_id = $3) AS registrados,
+            (SELECT count(*)::int FROM matriculas m WHERE m.aula_id = a.id) AS total_estudiantes,
+            (SELECT count(*)::int FROM registros_mensuales r JOIN matriculas m ON m.estudiante_id = r.estudiante_id
+              WHERE m.aula_id = a.id AND r.periodo_id = $3) AS registrados,
             (SELECT count(*)::int FROM pruebas pr WHERE pr.aula_id = a.id AND pr.periodo_id = $3) AS pruebas_mes,
             count(p.estudiante_id)::int AS evaluados,
             count(p.estudiante_id) FILTER (WHERE p.promedio <= 13)::int AS en_impulso,
             round(avg(p.promedio), 2)::float AS promedio
        FROM aulas a
-       JOIN usuarios u ON u.id = a.tutor_id
+       LEFT JOIN usuarios u ON u.id = a.tutor_id
        LEFT JOIN prom p ON p.aula_id = a.id AND p.periodo_id = $3
-      WHERE $1::boolean OR a.tutor_id = $2
+      WHERE a.anio_id = $4 AND ($1::boolean OR a.tutor_id = $2)
       GROUP BY a.id, u.nombre
-      ORDER BY a.nivel, a.grado, a.nombre`,
-    [esDirector, req.usuario.id, periodo?.id ?? 0],
+      ORDER BY a.nivel, a.grado, a.seccion`,
+    [esDirector, req.usuario.id, periodo?.id ?? 0, anio.id],
   );
-  res.json({ periodo, aulas: rows });
+  res.json({ anio, periodo, aulas: rows });
 });
 
 // GET /api/aulas/:id
@@ -50,8 +53,9 @@ router.get('/:id', async (req, res) => {
 router.get('/:id/estudiantes', async (req, res) => {
   const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
   const { rows } = await query(
-    `SELECT id, nombres, apellidos, codigo, aula_id AS "aulaId"
-       FROM estudiantes WHERE aula_id = $1 ORDER BY apellidos, nombres`,
+    `SELECT e.id, e.nombres, e.apellidos, e.codigo, e.dni, m.aula_id AS "aulaId", u.email
+       FROM estudiantes e JOIN matriculas m ON m.estudiante_id = e.id LEFT JOIN usuarios u ON u.id = e.usuario_id
+      WHERE m.aula_id = $1 ORDER BY e.apellidos, e.nombres`,
     [aula.id],
   );
   res.json(rows);
@@ -60,7 +64,7 @@ router.get('/:id/estudiantes', async (req, res) => {
 // GET /api/aulas/:id/registros?periodo=ID → hábitos y convivencia del mes por estudiante (o null)
 router.get('/:id/registros', async (req, res) => {
   const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
-  const periodo = await obtenerPeriodo(req);
+  const periodo = await periodoDelAula(req, aula);
   const base = await cargarDatos(aula.id, [periodo.id]);
   res.json({
     aula,
@@ -76,7 +80,7 @@ router.get('/:id/registros', async (req, res) => {
 // GET /api/aulas/:id/notas?periodo=ID → promedio de pruebas semanales por estudiante y curso
 router.get('/:id/notas', async (req, res) => {
   const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
-  const periodo = await obtenerPeriodo(req);
+  const periodo = await periodoDelAula(req, aula);
   const [{ rows: cursos }, base, { rows: pruebas }] = await Promise.all([
     query(
       `SELECT c.id, c.nombre, c.priorizado, u.nombre AS docente
@@ -106,7 +110,7 @@ router.get('/:id/notas', async (req, res) => {
 // GET /api/aulas/:id/ranking?periodo=ID → índice, puesto y zona de cada estudiante
 router.get('/:id/ranking', async (req, res) => {
   const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
-  const periodo = await obtenerPeriodo(req);
+  const periodo = await periodoDelAula(req, aula);
   const { anterior, resultado } = await rankingDelMes(aula, periodo);
   res.json({ aula, periodo, periodoAnterior: anterior, ...resultado });
 });
@@ -122,9 +126,10 @@ router.get('/:id/evolucion', async (req, res) => {
             count(p.estudiante_id) FILTER (WHERE p.promedio <= 13)::int AS en_impulso
        FROM periodos pe
        LEFT JOIN prom p ON p.periodo_id = pe.id AND p.aula_id = $1
+      WHERE pe.anio_id = $2 AND make_date(pe.anio, pe.mes, 1) <= current_date
       GROUP BY pe.id
       ORDER BY pe.anio, pe.mes`,
-    [aula.id],
+    [aula.id, aula.anio_id],
   );
   res.json(rows);
 });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth.jsx';
-import { Boton, Campo } from '../components/ui.jsx';
+import { Boton, Campo, useApi } from '../components/ui.jsx';
 
 const CUENTAS_DEMO = [
   { email: 'tutor.secundaria@impulso.edu.pe', rol: 'Tutora', detalle: '3.° B secundaria' },
@@ -21,6 +21,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  const colegio = useApi('/colegio');
 
   // Vuelve a la página pedida (ej. tras vencer la sesión); si cerró sesión a mano, va al inicio.
   const destino = (!cierreManual && location.state?.desde) || '/';
@@ -75,7 +76,10 @@ export default function Login() {
             <span className="text-lg font-bold">Ranking Impulso</span>
           </div>
           <h1 className="text-2xl font-bold">Iniciar sesión</h1>
-          <p className="mt-1 text-sm text-texto-suave">Portal de notas para estudiantes, profesores, tutores y dirección</p>
+          <p className="mt-1 text-sm text-texto-suave">
+            {colegio.datos?.nombre && colegio.datos.nombre !== 'Ranking Impulso' ? `${colegio.datos.nombre}: portal` : 'Portal'} de notas
+            para estudiantes, profesores, tutores y dirección
+          </p>
 
           <form onSubmit={enviar} noValidate className="mt-6">
             {(error || aviso) && (

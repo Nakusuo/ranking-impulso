@@ -124,3 +124,36 @@ export const IconoMas = crear(
     <path d="M5 12h14" />
   </>,
 );
+export const IconoColegio = crear(
+  <>
+    <path d="M3 9.5 12 5l9 4.5" />
+    <path d="M5 10.5V19h14v-8.5" />
+    <path d="M10 19v-4h4v4" />
+    <path d="M3 19h18" />
+  </>,
+);
+export const IconoCalendario = crear(
+  <>
+    <rect x="4" y="5" width="16" height="16" rx="2" />
+    <path d="M8 3v4M16 3v4M4 10h16" />
+  </>,
+);
+export const IconoLibro = crear(
+  <>
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
+    <path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" />
+  </>,
+);
+export const IconoPersonal = crear(
+  <>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4.5 21c.8-4 3.8-6.5 7.5-6.5s6.7 2.5 7.5 6.5" />
+  </>,
+);
+export const IconoSubir = crear(
+  <>
+    <path d="M12 16V4" />
+    <path d="m7 9 5-5 5 5" />
+    <path d="M4 20h16" />
+  </>,
+);

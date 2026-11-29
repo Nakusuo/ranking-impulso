@@ -247,3 +247,23 @@ Forma de trabajo: una rama por tarea (`feat/login`, `feat/ranking`…), Pull Req
 | Interfaz | Solo modo claro |
 
 Pendiente: nombres de los integrantes y sus cuentas de GitHub.
+
+---
+
+## Ampliación: el sistema para el uso diario de un colegio (desde 2026-11-29)
+
+Objetivo: que un colegio lo use todo el año con notas 100 % digitales, que los padres vean el avance de sus hijos, que la dirección tenga la vista global y que cada docente vea sus aulas. Cada colegio tiene su propia instalación (no es una plataforma central para varios colegios).
+
+| Parte | Historias de usuario | Estado |
+|---|---|---|
+| 1. Configuración del colegio y del año | HU-02 configurar colegio, año, bimestres o trimestres y cursos; HU-03 aulas y tutores; HU-04 profesores por curso; HU-05 importar estudiantes desde Excel; HU-06 cerrar el año y pasar de grado | Programada |
+| 2. Notas y asistencia digitales | HU-07 tipos de evaluación con peso; HU-08 registro rápido tipo Excel; HU-09 asistencia diaria; HU-10 libreta del bimestre (AD/A/B/C); HU-11 cierre del bimestre con correcciones autorizadas; HU-12 exportar para el SIAGIE | Pendiente |
+| 3. Portal de padres | HU-14 ver notas, asistencia y avance de su hijo; HU-16 impulsos y cómo ayudar en casa; HU-17 libreta en PDF; HU-18 mensajes del tutor; HU-19 vincular apoderados | Pendiente |
+| 4. Panel de dirección y vista del docente | HU-20 panel del colegio; HU-21 comparar aulas, grados y cursos; HU-22 notas atrasadas por docente; HU-23 subdirección por nivel; HU-25 auditoría de cambios de notas; HU-26 a HU-29 el docente ve sus aulas, la ficha del estudiante, quién va mal y deja observaciones | Pendiente |
+| 5. Automatizaciones | HU-30 alertas tempranas; HU-31 cierre mensual automático; HU-32 pendientes en el inicio; HU-33 mentoría con seguimiento; HU-34 recuperar contraseña y cambio en el primer ingreso | Pendiente |
+
+Decisiones de la Parte 1:
+
+- El tutor ya no es un rol aparte: es un `DOCENTE` con un aula a cargo (`aulas.tutor_id`). Así cualquier profesor puede ser tutor y dictar cursos a la vez.
+- Cada año escolar tiene sus aulas; los estudiantes se vinculan por `matriculas` (una por año). Un año pasa por preparación, activo y cerrado (solo lectura).
+- Las cuentas nuevas reciben una contraseña temporal que se muestra una sola vez (y se puede descargar en CSV). El cambio obligatorio en el primer ingreso llega en la Parte 5 (la columna `debe_cambiar_password` ya existe).

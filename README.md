@@ -40,9 +40,11 @@ flowchart LR
 | Rol | Puede |
 |---|---|
 | **Profesor de curso** | Registrar, corregir y eliminar la prueba semanal de cada curso que dicta (CRUD de pruebas y notas) |
-| **Tutor de aula** | Ver las notas de su aula, registrar hábitos y convivencia, ver el ranking, aprobar o descartar beneficios, asignar impulsos (metas cortas), gestionar estudiantes |
+| **Tutor de aula** | Es un docente con un aula a cargo. Ver las notas de su aula, registrar hábitos y convivencia, ver el ranking, aprobar o descartar beneficios, asignar impulsos (metas cortas), gestionar e importar estudiantes desde Excel |
 | **Estudiante** | Ver sus notas semanales, su promedio mes a mes, su zona, sus impulsos y los beneficios que ganó |
-| **Dirección** | Todo lo del tutor en las 13 aulas |
+| **Dirección** | Todo lo del tutor en todas las aulas, consultar años anteriores, y administrar el colegio: datos, año escolar con bimestres o trimestres, cursos, aulas con su tutor y sus profesores, cuentas del personal y el cambio de año (quién pasa de grado) |
+
+Cada colegio usa su propia instalación. Cada año escolar tiene sus aulas y sus matrículas, así el historial de años anteriores se conserva y queda en solo lectura cuando el año cierra.
 
 **Beneficios que el sistema propone** (según el manual del proyecto):
 
@@ -154,7 +156,8 @@ El detalle de cada carpeta está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
 
 Todos los nombres son ficticios. `npm run db:setup` genera siempre los mismos datos:
 
-- 13 aulas (7 de primaria y 6 de secundaria), 327 estudiantes con su cuenta, 13 tutores, 8 profesores de secundaria y una directora.
+- El colegio I.E. Impulso con el año escolar 2026 (marzo a noviembre, en bimestres).
+- 13 aulas (7 de primaria y 6 de secundaria), 327 estudiantes con su cuenta y DNI ficticio, 13 tutores, 8 profesores de secundaria y una directora.
 - 4 pruebas semanales por curso y mes, de marzo a noviembre de 2026, con temas reales de cada curso (3150 pruebas, unas 78 mil notas).
 - Hábitos y convivencia de cada mes.
 - Historial de beneficios aprobados o descartados y de impulsos logrados o no, de marzo a octubre, generado con las mismas reglas de la aplicación.

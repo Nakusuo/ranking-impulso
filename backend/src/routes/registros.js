@@ -1,33 +1,31 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { noEncontrado } from '../errors.js';
-import { obtenerAulaPermitida } from '../middleware/auth.js';
+import { aulaDeEstudiante } from '../middleware/auth.js';
 import { idParam, registroCrearSchema, registroDatosSchema } from '../validacion.js';
+import { exigirAnioAbierto } from '../services/anio.js';
 
 // Hábitos y convivencia del mes (los registra el tutor). Las notas salen de las pruebas semanales.
 const router = Router();
 
 async function registroPermitido(id, usuario) {
-  const { rows } = await query(
-    `SELECT r.*, e.aula_id FROM registros_mensuales r JOIN estudiantes e ON e.id = r.estudiante_id WHERE r.id = $1`,
-    [id],
-  );
+  const { rows } = await query('SELECT * FROM registros_mensuales WHERE id = $1', [id]);
   if (!rows[0]) throw noEncontrado('Registro');
-  await obtenerAulaPermitida(rows[0].aula_id, usuario);
-  return rows[0];
+  const aula = await aulaDeEstudiante(rows[0].estudiante_id, rows[0].periodo_id, usuario);
+  return { ...rows[0], aula };
 }
 
 // GET /api/registros/:id
 router.get('/:id', async (req, res) => {
-  res.json(await registroPermitido(idParam(req), req.usuario));
+  const { aula, ...registro } = await registroPermitido(idParam(req), req.usuario);
+  res.json({ ...registro, aula_id: aula.id });
 });
 
 // POST /api/registros
 router.post('/', async (req, res) => {
   const d = registroCrearSchema.parse(req.body);
-  const { rows } = await query('SELECT aula_id FROM estudiantes WHERE id = $1', [d.estudianteId]);
-  if (!rows[0]) throw noEncontrado('Estudiante');
-  await obtenerAulaPermitida(rows[0].aula_id, req.usuario);
+  const aula = await aulaDeEstudiante(d.estudianteId, d.periodoId, req.usuario);
+  exigirAnioAbierto(aula.anio_estado);
   const { rows: creados } = await query(
     `INSERT INTO registros_mensuales
        (estudiante_id, periodo_id, asistencia_pct, puntualidad_pct, tareas_pct, lectura_pct,
@@ -43,7 +41,8 @@ router.post('/', async (req, res) => {
 // PUT /api/registros/:id
 router.put('/:id', async (req, res) => {
   const id = idParam(req);
-  await registroPermitido(id, req.usuario);
+  const { aula } = await registroPermitido(id, req.usuario);
+  exigirAnioAbierto(aula.anio_estado);
   const d = registroDatosSchema.parse(req.body);
   const { rows } = await query(
     `UPDATE registros_mensuales
@@ -59,7 +58,8 @@ router.put('/:id', async (req, res) => {
 // DELETE /api/registros/:id
 router.delete('/:id', async (req, res) => {
   const id = idParam(req);
-  await registroPermitido(id, req.usuario);
+  const { aula } = await registroPermitido(id, req.usuario);
+  exigirAnioAbierto(aula.anio_estado);
   await query('DELETE FROM registros_mensuales WHERE id = $1', [id]);
   req.log.info({ registroId: id }, 'Registro mensual eliminado');
   res.status(204).end();

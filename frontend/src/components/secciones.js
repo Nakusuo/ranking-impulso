@@ -1,4 +1,15 @@
-import { IconoBeneficio, IconoEstudiantes, IconoNotas, IconoRanking, IconoRegistro } from './Iconos.jsx';
+import {
+  IconoAula,
+  IconoBeneficio,
+  IconoCalendario,
+  IconoColegio,
+  IconoEstudiantes,
+  IconoLibro,
+  IconoNotas,
+  IconoPersonal,
+  IconoRanking,
+  IconoRegistro,
+} from './Iconos.jsx';
 
 // Secciones de un aula (tutor y dirección): se usan en el menú lateral y en la barra de celular.
 export const SECCIONES_AULA = [
@@ -9,12 +20,23 @@ export const SECCIONES_AULA = [
   { ruta: 'estudiantes', texto: 'Estudiantes', Icono: IconoEstudiantes },
 ];
 
+// Administración del colegio (solo dirección)
+export const SECCIONES_ADMIN = [
+  { ruta: '/admin/colegio', texto: 'Colegio y año', Icono: IconoColegio },
+  { ruta: '/admin/cursos', texto: 'Cursos', Icono: IconoLibro },
+  { ruta: '/admin/aulas', texto: 'Aulas y profesores', Icono: IconoAula },
+  { ruta: '/admin/personal', texto: 'Personal', Icono: IconoPersonal },
+  { ruta: '/admin/cambio-de-anio', texto: 'Cambio de año', Icono: IconoCalendario },
+];
+
 export const NOMBRE_ROL = {
   DIRECTOR: 'Dirección',
-  TUTOR: 'Tutoría de aula',
-  DOCENTE: 'Profesor de curso',
+  DOCENTE: 'Docente',
   ESTUDIANTE: 'Estudiante',
 };
+
+/** Texto del rol bajo el nombre: el tutor es un docente con un aula a cargo. */
+export const textoRol = (u) => (u.rol === 'DOCENTE' && u.esTutor ? 'Docente y tutor(a)' : NOMBRE_ROL[u.rol]);
 
 export const TIPO_BENEFICIO = {
   RECONOCIMIENTO: 'Reconocimiento',

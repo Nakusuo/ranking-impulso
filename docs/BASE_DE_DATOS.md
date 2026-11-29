@@ -2,16 +2,22 @@
 
 PostgreSQL. El esquema completo está en [`backend/db/schema.sql`](../backend/db/schema.sql).
 
+Cada colegio tiene su propia instalación y su propia base de datos: no hay una tabla de colegios, solo una fila en `colegio` con sus datos.
+
 ## Tablas programadas
 
 ```mermaid
 erDiagram
+    anios_escolares ||--o{ tramos : "bimestres o trimestres"
+    anios_escolares ||--o{ periodos : "meses"
+    anios_escolares ||--o{ aulas : "tiene"
     usuarios ||--o{ aulas : "es tutor de"
     usuarios ||--o| estudiantes : "cuenta del portal"
     usuarios ||--o{ asignaciones : "dicta"
     aulas ||--o{ asignaciones : "tiene"
     cursos ||--o{ asignaciones : "se dicta en"
-    aulas ||--o{ estudiantes : "tiene"
+    aulas ||--o{ matriculas : "tiene"
+    estudiantes ||--o{ matriculas : "una por año"
     aulas ||--o{ pruebas : "rinde"
     cursos ||--o{ pruebas : "evalúa"
     periodos ||--o{ pruebas : "agrupa"
@@ -28,28 +34,57 @@ erDiagram
         varchar nombre
         varchar email UK
         varchar password_hash "bcrypt"
-        enum rol "DIRECTOR, TUTOR, DOCENTE, ESTUDIANTE"
+        enum rol "DIRECTOR, DOCENTE, ESTUDIANTE"
+        boolean activo
+        boolean debe_cambiar_password
+    }
+    anios_escolares {
+        int id PK
+        smallint anio UK
+        smallint mes_inicio
+        smallint mes_fin
+        enum tipo_tramo "BIMESTRE o TRIMESTRE"
+        enum estado "PREPARACION, ACTIVO, CERRADO"
+    }
+    tramos {
+        int id PK
+        int anio_id FK
+        smallint numero
+        smallint mes_inicio
+        smallint mes_fin
+        boolean cerrado
     }
     aulas {
         int id PK
-        varchar nombre "ej. 3.° B"
+        int anio_id FK
         enum nivel "PRIMARIA o SECUNDARIA"
         smallint grado
-        int tutor_id FK
+        varchar seccion
+        varchar nombre "calculado, ej. 3.° B"
+        int tutor_id FK "un DOCENTE, puede ser null"
     }
     estudiantes {
         int id PK
         varchar nombres
         varchar apellidos
         varchar codigo UK
-        int aula_id FK
+        varchar dni UK
+        enum estado "ACTIVO, RETIRADO, EGRESADO"
         int usuario_id FK "UK, su cuenta"
+    }
+    matriculas {
+        int id PK
+        int estudiante_id FK
+        int aula_id FK
+        int anio_id FK "UK con estudiante"
+        enum resultado "PROMOVIDO, REPITE, RETIRADO, EGRESADO"
     }
     cursos {
         int id PK
         varchar nombre
         enum nivel
         boolean priorizado "vale doble"
+        boolean activo
     }
     asignaciones {
         int docente_id FK
@@ -58,6 +93,7 @@ erDiagram
     }
     periodos {
         int id PK
+        int anio_id FK
         smallint anio
         smallint mes
     }
@@ -113,6 +149,8 @@ erDiagram
 
 | Tabla | Quién la llena |
 |---|---|
+| `colegio`, `anios_escolares`, `tramos`, `cursos`, `aulas`, `asignaciones` | La dirección, en Administración |
+| `matriculas` | Al crear o importar estudiantes, y en el cambio de año (resultado de cada estudiante) |
 | `pruebas`, `notas_prueba` | El profesor del curso, cada semana |
 | `registros_mensuales` | El tutor, una vez al mes (hábitos y convivencia) |
 | `decisiones_beneficio` | El tutor, al aprobar o descartar una propuesta |
@@ -125,6 +163,11 @@ erDiagram
 |---|---|
 | Correo de usuario único | `UNIQUE (email)` |
 | Código de estudiante único | `UNIQUE (codigo)` |
+| DNI único | `UNIQUE (dni)` |
+| Un solo año activo | Índice único parcial `WHERE estado = 'ACTIVO'` |
+| Un aula por estudiante en cada año | `UNIQUE (estudiante_id, anio_id)` en `matriculas` |
+| Un aula por grado y sección en cada año | `UNIQUE (anio_id, nivel, grado, seccion)` |
+| Secundaria solo hasta 5.° | `CHECK (nivel = 'PRIMARIA' OR grado <= 5)` |
 | Un registro por estudiante y mes | `UNIQUE (estudiante_id, periodo_id)` |
 | Una prueba por curso, aula, mes y semana | `UNIQUE (aula_id, curso_id, periodo_id, semana)` |
 | Una nota por estudiante en cada prueba | `PRIMARY KEY (prueba_id, estudiante_id)` |
@@ -137,6 +180,12 @@ erDiagram
 
 Además, la API valida lo mismo con Zod antes de llegar a la base de datos, para devolver mensajes claros. La base de datos es la última barrera.
 
+## Años escolares
+
+Cada año tiene sus propias aulas. Al pasar de año no se cambia a nadie de aula: se crean las aulas del año nuevo y una **matrícula** nueva por estudiante. Así el historial (notas, ranking, beneficios) de cada año queda intacto con el aula que tenía ese año.
+
+Un año pasa por tres estados: `PREPARACION` (la dirección lo arma y nadie más lo ve), `ACTIVO` (el que todos usan) y `CERRADO` (solo lectura: la API rechaza cualquier cambio en sus notas, hábitos, beneficios y estudiantes).
+
 ## Qué no se guarda
 
 El **promedio del mes** (de las pruebas semanales), el **índice**, el **puesto**, la **zona** y las **propuestas de beneficios** se calculan al pedirlos (ver [CALCULO_DEL_INDICE.md](CALCULO_DEL_INDICE.md)). Guardarlos obligaría a recalcularlos cada vez que cambia una nota, con riesgo de que queden desactualizados.
@@ -145,15 +194,14 @@ El **promedio del mes** (de las pruebas semanales), el **índice**, el **puesto*
 
 | Tabla | Para qué |
 |---|---|
-| `familias` | Padres o apoderados y su relación con estudiantes |
+| `familias` | Padres o apoderados y su relación con estudiantes (Parte 3) |
 | `mentorias`, `sesiones_mentoria` | Mentor del Top 5 asignado a un compañero y sus sesiones semanales |
 | `revisiones_plan` | Revisión cada 2 semanas del plan de apoyo |
 | `alertas` | Avisos tempranos a tutores |
 | `notificaciones` | Envíos por correo y WhatsApp |
-| `importaciones` | Cargas de Excel del SIAGIE |
 | `historial_ranking` | Foto del ranking al cierre de cada mes |
 | `auditoria_accesos` | Quién vio o cambió qué (Ley 29733) |
 
 ## Datos de prueba
 
-`backend/db/setup.js` borra todo, ejecuta `schema.sql` y genera datos ficticios con una semilla fija (siempre los mismos): 349 usuarios, 3150 pruebas con unas 78 mil notas, 2917 registros de hábitos, 4970 decisiones de beneficios y 1692 impulsos. Inserta por lotes con `unnest`, así la carga en Neon tarda unos segundos.
+`backend/db/setup.js` borra todo, ejecuta `schema.sql` y genera datos ficticios con una semilla fija (siempre los mismos): 349 usuarios, el año escolar 2026 (marzo a noviembre, en bimestres), 3150 pruebas con unas 78 mil notas, 2917 registros de hábitos, 4970 decisiones de beneficios y 1692 impulsos. Inserta por lotes con `unnest`, así la carga en Neon tarda unos segundos.

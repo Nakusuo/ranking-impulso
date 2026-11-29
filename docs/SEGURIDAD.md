@@ -55,15 +55,16 @@ Tener un token válido no basta. Hay dos controles más:
 
 | Rutas | Roles |
 |---|---|
-| `/aulas`, `/estudiantes`, `/registros`, `/beneficios`, `/metas` | `TUTOR`, `DIRECTOR` |
-| `/mis-cursos`, `/pruebas` | `DOCENTE`, `TUTOR`, `DIRECTOR` |
+| `/aulas`, `/estudiantes`, `/registros`, `/beneficios`, `/metas` | `DOCENTE` (solo si es tutor del aula), `DIRECTOR` |
+| `/mis-cursos`, `/pruebas` | `DOCENTE`, `DIRECTOR` |
+| `/admin/*` | `DIRECTOR` |
 | `/mi-avance` | `ESTUDIANTE` |
 
 **2. Por dato**, dentro de cada ruta:
 
 | Rol | Solo puede |
 |---|---|
-| `TUTOR` | Ver y modificar sus aulas (`aulas.tutor_id`). Ver, sin editar, las pruebas de su aula |
+| `DOCENTE` tutor | Un docente con un aula a cargo (`aulas.tutor_id`): ver y modificar su aula, y ver sin editar las pruebas de su aula |
 | `DOCENTE` | Registrar y corregir pruebas de los cursos que tiene asignados (`asignaciones`) |
 | `ESTUDIANTE` | Ver solo sus propios datos (`estudiantes.usuario_id`), y en primaria sin su número de puesto |
 | `DIRECTOR` | Todo |
@@ -74,7 +75,10 @@ Ejemplos de lo que la API bloquea:
 |---|---|
 | Un tutor abre el aula de otro cambiando el número en la URL | 403 "No tienes acceso a esta aula" |
 | El profesor de Inglés edita una prueba de Matemática | 403 "Solo el profesor del curso puede registrar sus pruebas" |
-| Un profesor pide el ranking de un aula | 403 "Tu rol no tiene acceso a esta sección" |
+| Un profesor que no es tutor pide el ranking de un aula | 403 "No tienes acceso a esta aula" |
+| Un docente entra a `/api/admin/personal` | 403 "Tu rol no tiene acceso a esta sección" |
+| Alguien cambia una nota de un año ya cerrado | 409 "El año escolar está cerrado" |
+| Entra una cuenta desactivada (docente que se fue, estudiante retirado) | 403 "Tu cuenta está desactivada" |
 | Un estudiante pide `/api/aulas` | 403 "Tu rol no tiene acceso a esta sección" |
 | Un profesor pone notas a un alumno de otra aula | 400 "Hay estudiantes que no pertenecen al aula" |
 
@@ -92,6 +96,7 @@ En el front, cada pantalla también está limitada por rol (`SoloRoles` en [`App
 | Límite de tamaño del cuerpo (100 KB) | `express.json` |
 | Secretos solo en variables de entorno, nunca en el repositorio | `.gitignore`, Vercel |
 | Errores internos sin detalles técnicos hacia el cliente | `errors.js` |
+| Contraseñas temporales al crear cuentas: se muestran una sola vez y no se guardan legibles | `services/cuentas.js` |
 
 ## Datos personales
 

@@ -1,19 +1,15 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { HttpError, noEncontrado } from '../errors.js';
-import { obtenerAulaPermitida } from '../middleware/auth.js';
-import { decisionSchema, idParam, idSchema, metaCrearSchema, metaSchema } from '../validacion.js';
-import { esCierreDelAnio, rankingsDelAnio } from '../services/datosAula.js';
+import { aulaDeEstudiante, obtenerAulaPermitida } from '../middleware/auth.js';
+import { decisionSchema, idParam, metaCrearSchema, metaSchema } from '../validacion.js';
+import { rankingsDelAnio } from '../services/datosAula.js';
+import { esCierreDelAnio, exigirAnioAbierto } from '../services/anio.js';
 import { BENEFICIO, proponerAnuales, proponerMensuales, resumenAnual, sugerirMetas } from '../services/beneficios.js';
+import { periodoDelAula } from './aulas.js';
 
 // Beneficios e impulsos: el sistema propone y el tutor aprueba o descarta.
 const router = Router();
-
-async function aulaDeEstudiante(estudianteId, usuario) {
-  const { rows } = await query('SELECT aula_id FROM estudiantes WHERE id = $1', [estudianteId]);
-  if (!rows[0]) throw noEncontrado('Estudiante');
-  return obtenerAulaPermitida(rows[0].aula_id, usuario);
-}
 
 /**
  * Calcula las propuestas del mes (y las anuales si es el cierre del año) y las mezcla
@@ -32,15 +28,15 @@ export async function beneficiosDelAula(aula, periodo) {
   const [{ rows: decisiones }, { rows: metas }] = await Promise.all([
     query(
       `SELECT d.*, u.nombre AS decidido_por_nombre FROM decisiones_beneficio d
-         JOIN estudiantes e ON e.id = d.estudiante_id
+         JOIN matriculas m ON m.estudiante_id = d.estudiante_id
          LEFT JOIN usuarios u ON u.id = d.decidido_por
-        WHERE e.aula_id = $1 AND d.periodo_id = $2`,
+        WHERE m.aula_id = $1 AND d.periodo_id = $2`,
       [aula.id, periodo.id],
     ),
     query(
       `SELECT m.id, m.estudiante_id AS "estudianteId", m.descripcion, m.estado, m.creada_en AS "creadaEn"
-         FROM metas m JOIN estudiantes e ON e.id = m.estudiante_id
-        WHERE e.aula_id = $1 AND m.periodo_id = $2 ORDER BY m.id`,
+         FROM metas m JOIN matriculas mt ON mt.estudiante_id = m.estudiante_id
+        WHERE mt.aula_id = $1 AND m.periodo_id = $2 ORDER BY m.id`,
       [aula.id, periodo.id],
     ),
   ]);
@@ -116,17 +112,16 @@ export async function beneficiosDelAula(aula, periodo) {
 // GET /api/aulas/:id/beneficios?periodo=ID
 router.get('/aulas/:id/beneficios', async (req, res) => {
   const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
-  const periodoId = idSchema.parse(req.query.periodo);
-  const { rows } = await query('SELECT id, anio, mes FROM periodos WHERE id = $1', [periodoId]);
-  if (!rows[0]) throw noEncontrado('Periodo');
-  res.json(await beneficiosDelAula(aula, rows[0]));
+  const periodo = await periodoDelAula(req, aula);
+  res.json({ ...(await beneficiosDelAula(aula, periodo)), soloLectura: aula.anio_estado === 'CERRADO' });
 });
 
 // PUT /api/beneficios/decision → aprobar, descartar o volver a "propuesto"
 router.put('/beneficios/decision', async (req, res) => {
   const d = decisionSchema.parse(req.body);
   if (!BENEFICIO[d.codigo]) throw new HttpError(400, 'Beneficio desconocido');
-  await aulaDeEstudiante(d.estudianteId, req.usuario);
+  const aula = await aulaDeEstudiante(d.estudianteId, d.periodoId, req.usuario);
+  exigirAnioAbierto(aula.anio_estado);
   if (d.estado === 'PROPUESTO') {
     await query(
       'DELETE FROM decisiones_beneficio WHERE estudiante_id = $1 AND beneficio_codigo = $2 AND periodo_id = $3',
@@ -148,7 +143,8 @@ router.put('/beneficios/decision', async (req, res) => {
 // POST /api/metas → nuevo impulso (meta corta) para un estudiante
 router.post('/metas', async (req, res) => {
   const d = metaCrearSchema.parse(req.body);
-  await aulaDeEstudiante(d.estudianteId, req.usuario);
+  const aula = await aulaDeEstudiante(d.estudianteId, d.periodoId, req.usuario);
+  exigirAnioAbierto(aula.anio_estado);
   const { rows } = await query(
     `INSERT INTO metas (estudiante_id, periodo_id, descripcion, estado, creada_por)
      VALUES ($1, $2, $3, $4, $5) RETURNING id, estudiante_id AS "estudianteId", descripcion, estado`,
@@ -161,7 +157,8 @@ router.post('/metas', async (req, res) => {
 async function metaPermitida(id, usuario) {
   const { rows } = await query('SELECT * FROM metas WHERE id = $1', [id]);
   if (!rows[0]) throw noEncontrado('Meta');
-  await aulaDeEstudiante(rows[0].estudiante_id, usuario);
+  const aula = await aulaDeEstudiante(rows[0].estudiante_id, rows[0].periodo_id, usuario);
+  exigirAnioAbierto(aula.anio_estado);
   return rows[0];
 }
 

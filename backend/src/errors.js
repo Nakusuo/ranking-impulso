@@ -27,6 +27,12 @@ export function manejadorErrores(err, req, res, next) {
   if (err.code === '23505') {
     const mensajes = {
       estudiantes_codigo_key: 'Ya existe un estudiante con ese código',
+      estudiantes_dni_key: 'Ya existe un estudiante con ese DNI',
+      matriculas_estudiante_id_anio_id_key: 'El estudiante ya está matriculado en un aula de ese año',
+      aulas_anio_id_nivel_grado_seccion_key: 'Ya existe esa aula (grado y sección) en el año',
+      cursos_nombre_nivel_key: 'Ya existe un curso con ese nombre en el nivel',
+      anios_escolares_anio_key: 'Ese año escolar ya existe',
+      un_anio_activo: 'Ya hay un año escolar activo',
       registros_mensuales_estudiante_id_periodo_id_key: 'Este estudiante ya tiene un registro en ese mes',
       usuarios_email_key: 'Ya existe un usuario con ese correo',
       pruebas_aula_id_curso_id_periodo_id_semana_key: 'Ya hay una prueba registrada para ese curso en esa semana',

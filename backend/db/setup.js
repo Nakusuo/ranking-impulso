@@ -10,6 +10,7 @@ import bcrypt from 'bcryptjs';
 import pg from 'pg';
 import { calcularRanking } from '../src/services/indice.js';
 import { CATALOGO, proponerMensuales, sugerirMetas } from '../src/services/beneficios.js';
+import { dividirEnTramos } from '../src/services/escolar.js';
 
 if (!process.env.DATABASE_URL) {
   console.error('Falta DATABASE_URL (ver .env.example)');
@@ -17,6 +18,7 @@ if (!process.env.DATABASE_URL) {
 }
 
 const PASSWORD_DEMO = process.env.SEED_PASSWORD || 'Impulso2026';
+const COLEGIO = { nombre: 'I.E. Impulso', codigoModular: '0123456', ugel: 'UGEL 03', dominio: 'impulso.edu.pe' };
 const ANIO = 2026;
 const MESES = [3, 4, 5, 6, 7, 8, 9, 10, 11]; // año escolar: marzo a noviembre
 const SEMANAS = 4;
@@ -176,7 +178,8 @@ async function main() {
       return id;
     };
     nuevoUsuario('Ana Torres', 'director@impulso.edu.pe', 'DIRECTOR');
-    const tutorDe = new Map(AULAS.map(([, , , correo, nombre]) => [correo, nuevoUsuario(nombre, `${correo}@impulso.edu.pe`, 'TUTOR')]));
+    // Los tutores son docentes con un aula a cargo
+    const tutorDe = new Map(AULAS.map(([, , , correo, nombre]) => [correo, nuevoUsuario(nombre, `${correo}@impulso.edu.pe`, 'DOCENTE')]));
     const docenteDe = new Map(DOCENTES_SECUNDARIA.map(([curso, correo, nombre]) => [curso, nuevoUsuario(nombre, `${correo}@impulso.edu.pe`, 'DOCENTE')]));
 
     // Cursos
@@ -190,12 +193,16 @@ async function main() {
       }
     }
 
+    const ANIO_ID = 1;
     const periodos = MESES.map((mes, i) => ({ id: i + 1, anio: ANIO, mes }));
     const ultimo = periodos.at(-1);
 
     const aulas = [];
     const asignaciones = [];
     const estudiantes = [];
+    const matriculas = [];
+    // DNI ficticio fijo por estudiante (no usa el azar, así los demás datos no cambian)
+    const dniDe = (id) => String(71000000 + id * 37);
     const pruebas = [];
     const notasPrueba = [];
     const registros = [];
@@ -208,7 +215,8 @@ async function main() {
     for (const [ia, [nombreAula, nivel, grado, correoTutor]] of AULAS.entries()) {
       const aula = { id: ia + 1, nivel, grado };
       const tutorId = tutorDe.get(correoTutor);
-      aulas.push([aula.id, nombreAula, nivel, grado, tutorId]);
+      const seccion = nombreAula.split(' ').at(-1); // "3.° B" → "B"
+      aulas.push([aula.id, ANIO_ID, nivel, grado, seccion, tutorId]);
       const listaCursos = cursosNivel[nivel];
       for (const c of listaCursos) {
         asignaciones.push([nivel === 'PRIMARIA' ? tutorId : docenteDe.get(c.nombre), aula.id, c.id]);
@@ -225,7 +233,8 @@ async function main() {
         const id = estudiantes.length + 1;
         const codigo = `E${ANIO}${String(id).padStart(4, '0')}`;
         const usuarioId = nuevoUsuario(`${nombres} ${apellidos}`, `${codigo.toLowerCase()}@alumnos.impulso.edu.pe`, 'ESTUDIANTE');
-        estudiantes.push([id, nombres, apellidos, codigo, aula.id, usuarioId]);
+        estudiantes.push([id, nombres, apellidos, codigo, dniDe(id), usuarioId]);
+        matriculas.push([id, aula.id, ANIO_ID]);
         delAula.push({ id, nombres, apellidos, codigo, usuarioId, perfil: crearPerfil(listaCursos) });
       }
       const pendientes = new Set();
@@ -320,14 +329,30 @@ async function main() {
       if (est) usuarios[est[5] - 1][2] = email;
     }
 
+    await client.query(
+      'INSERT INTO colegio (nombre, codigo_modular, ugel, dominio_correo) VALUES ($1, $2, $3, $4)',
+      [COLEGIO.nombre, COLEGIO.codigoModular, COLEGIO.ugel, COLEGIO.dominio],
+    );
+    await client.query(
+      "INSERT INTO anios_escolares (id, anio, mes_inicio, mes_fin, tipo_tramo, estado) VALUES ($1, $2, $3, $4, 'BIMESTRE', 'ACTIVO')",
+      [ANIO_ID, ANIO, MESES[0], MESES.at(-1)],
+    );
+    for (const t of dividirEnTramos(MESES[0], MESES.at(-1), 'BIMESTRE')) {
+      await client.query('INSERT INTO tramos (anio_id, numero, mes_inicio, mes_fin) VALUES ($1, $2, $3, $4)', [
+        ANIO_ID, t.numero, t.mesInicio, t.mesFin,
+      ]);
+    }
     await insertarLote(client, 'usuarios', ['id', 'nombre', 'email', 'password_hash', 'rol'],
       ['int', 'text', 'text', 'text', 'rol_usuario'], usuarios);
     await insertarLote(client, 'cursos', ['id', 'nombre', 'nivel', 'priorizado'], ['int', 'text', 'nivel_educativo', 'bool'], cursos);
-    await insertarLote(client, 'periodos', ['id', 'anio', 'mes'], ['int', 'int', 'int'], periodos.map((p) => [p.id, p.anio, p.mes]));
-    await insertarLote(client, 'aulas', ['id', 'nombre', 'nivel', 'grado', 'tutor_id'], ['int', 'text', 'nivel_educativo', 'int', 'int'], aulas);
+    await insertarLote(client, 'periodos', ['id', 'anio_id', 'anio', 'mes'], ['int', 'int', 'int', 'int'],
+      periodos.map((p) => [p.id, ANIO_ID, p.anio, p.mes]));
+    await insertarLote(client, 'aulas', ['id', 'anio_id', 'nivel', 'grado', 'seccion', 'tutor_id'],
+      ['int', 'int', 'nivel_educativo', 'int', 'text', 'int'], aulas);
     await insertarLote(client, 'asignaciones', ['docente_id', 'aula_id', 'curso_id'], ['int', 'int', 'int'], asignaciones);
-    await insertarLote(client, 'estudiantes', ['id', 'nombres', 'apellidos', 'codigo', 'aula_id', 'usuario_id'],
-      ['int', 'text', 'text', 'text', 'int', 'int'], estudiantes);
+    await insertarLote(client, 'estudiantes', ['id', 'nombres', 'apellidos', 'codigo', 'dni', 'usuario_id'],
+      ['int', 'text', 'text', 'text', 'text', 'int'], estudiantes);
+    await insertarLote(client, 'matriculas', ['estudiante_id', 'aula_id', 'anio_id'], ['int', 'int', 'int'], matriculas);
     await insertarLote(client, 'pruebas', ['id', 'aula_id', 'curso_id', 'periodo_id', 'semana', 'fecha', 'tema', 'creado_por'],
       ['int', 'int', 'int', 'int', 'int', 'date', 'text', 'int'], pruebas);
     await insertarLote(client, 'notas_prueba', ['prueba_id', 'estudiante_id', 'nota'], ['int', 'int', 'int'], notasPrueba);
@@ -343,7 +368,7 @@ async function main() {
       ['int', 'int', 'text', 'estado_meta', 'int'], metas);
 
     // Como insertamos ids a mano, movemos los contadores para que los nuevos registros sigan numerando bien.
-    for (const tabla of ['usuarios', 'cursos', 'periodos', 'aulas', 'estudiantes', 'pruebas', 'registros_mensuales']) {
+    for (const tabla of ['usuarios', 'anios_escolares', 'cursos', 'periodos', 'aulas', 'estudiantes', 'pruebas', 'registros_mensuales']) {
       await client.query(`SELECT setval(pg_get_serial_sequence('${tabla}', 'id'), (SELECT max(id) FROM ${tabla}))`);
     }
     await client.query('COMMIT');

@@ -6,11 +6,26 @@ export const idParam = (req, nombre = 'id') => idSchema.parse(req.params[nombre]
 const porcentaje = z.coerce.number().int().min(0, 'Mínimo 0').max(100, 'Máximo 100');
 const rubrica = z.coerce.number().int().min(1, 'Mínimo 1').max(4, 'Máximo 4');
 
-export const estudianteSchema = z.object({
+const dniSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9A-Za-z]{8,12}$/, 'DNI de 8 dígitos (o carné de extranjería de hasta 12)')
+  .optional()
+  .or(z.literal('').transform(() => undefined))
+  .nullable();
+
+export const datosEstudianteSchema = z.object({
   nombres: z.string().trim().min(2, 'Mínimo 2 letras').max(80),
   apellidos: z.string().trim().min(2, 'Mínimo 2 letras').max(80),
-  codigo: z.string().trim().min(3, 'Mínimo 3 caracteres').max(20),
+  codigo: z.string().trim().min(3, 'Mínimo 3 caracteres').max(20).regex(/^[0-9A-Za-z-]+$/, 'Solo letras, números y guiones'),
+  dni: dniSchema,
+});
+
+export const estudianteSchema = datosEstudianteSchema.extend({ aulaId: idSchema });
+
+export const importarEstudiantesSchema = z.object({
   aulaId: idSchema,
+  estudiantes: z.array(datosEstudianteSchema).min(1, 'El archivo no tiene estudiantes').max(80, 'Máximo 80 estudiantes por aula'),
 });
 
 export const registroDatosSchema = z.object({

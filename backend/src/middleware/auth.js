@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
-import { HttpError } from '../errors.js';
+import { HttpError, noEncontrado } from '../errors.js';
 import { query } from '../db.js';
 
 export function firmarToken(usuario) {
@@ -36,11 +36,34 @@ export const requiereRol =
     roles.includes(req.usuario?.rol) ? next() : next(new HttpError(403, 'Tu rol no tiene acceso a esta sección'));
 
 /**
+ * Datos de la sesión: el usuario y lo que tiene a cargo en el año activo
+ * (si es tutor de alguna aula y si dicta cursos). El menú del front se arma con esto.
+ */
+export async function datosSesion(usuarioId) {
+  const { rows } = await query(
+    `SELECT u.id, u.nombre, u.email, u.rol, u.activo, u.debe_cambiar_password AS "debeCambiarPassword",
+            EXISTS (SELECT 1 FROM aulas a JOIN anios_escolares an ON an.id = a.anio_id
+                     WHERE a.tutor_id = u.id AND an.estado = 'ACTIVO') AS "esTutor",
+            EXISTS (SELECT 1 FROM asignaciones asg JOIN aulas a ON a.id = asg.aula_id
+                      JOIN anios_escolares an ON an.id = a.anio_id
+                     WHERE asg.docente_id = u.id AND an.estado = 'ACTIVO') AS "dictaCursos"
+       FROM usuarios u WHERE u.id = $1`,
+    [usuarioId],
+  );
+  return rows[0] ?? null;
+}
+
+const SQL_AULA = `
+  SELECT a.id, a.nombre, a.nivel, a.grado, a.seccion, a.tutor_id, a.anio_id,
+         an.anio, an.estado AS anio_estado
+    FROM aulas a JOIN anios_escolares an ON an.id = a.anio_id`;
+
+/**
  * Verifica que el aula exista y que el usuario pueda gestionarla:
- * el tutor solo sus aulas; el director, todas. Profesores y estudiantes no.
+ * el tutor solo su aula; la dirección, todas. Los demás no.
  */
 export async function obtenerAulaPermitida(aulaId, usuario) {
-  const { rows } = await query('SELECT id, nombre, nivel, grado, tutor_id FROM aulas WHERE id = $1', [aulaId]);
+  const { rows } = await query(`${SQL_AULA} WHERE a.id = $1`, [aulaId]);
   const aula = rows[0];
   if (!aula) throw new HttpError(404, 'Aula no encontrada');
   if (usuario.rol !== 'DIRECTOR' && aula.tutor_id !== usuario.id) {
@@ -49,15 +72,27 @@ export async function obtenerAulaPermitida(aulaId, usuario) {
   return aula;
 }
 
+/** Aula en la que estuvo matriculado un estudiante en el año del periodo indicado, con permiso del usuario. */
+export async function aulaDeEstudiante(estudianteId, periodoId, usuario) {
+  const { rows } = await query(
+    `SELECT m.aula_id FROM matriculas m JOIN periodos p ON p.anio_id = m.anio_id
+      WHERE m.estudiante_id = $1 AND p.id = $2`,
+    [estudianteId, periodoId],
+  );
+  if (!rows[0]) throw noEncontrado('Estudiante en ese año');
+  return obtenerAulaPermitida(rows[0].aula_id, usuario);
+}
+
 /**
  * Permiso sobre las pruebas de un curso en un aula.
  * Editar: el profesor asignado o la dirección. Ver: además, el tutor del aula.
  */
 export async function obtenerCursoAulaPermitido(aulaId, cursoId, usuario, { editar = false } = {}) {
   const { rows } = await query(
-    `SELECT a.id AS aula_id, a.nombre AS aula, a.nivel, a.grado, a.tutor_id,
+    `SELECT a.id AS aula_id, a.nombre AS aula, a.nivel, a.grado, a.tutor_id, a.anio_id, an.estado AS anio_estado,
             c.id AS curso_id, c.nombre AS curso, c.priorizado, asg.docente_id, u.nombre AS docente
        FROM aulas a
+       JOIN anios_escolares an ON an.id = a.anio_id
        JOIN cursos c ON c.id = $2 AND c.nivel = a.nivel
        LEFT JOIN asignaciones asg ON asg.aula_id = a.id AND asg.curso_id = c.id
        LEFT JOIN usuarios u ON u.id = asg.docente_id

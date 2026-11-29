@@ -4,16 +4,23 @@ import { HttpError, noEncontrado } from '../errors.js';
 import { idSchema } from '../validacion.js';
 import { rankingsDelAnio } from '../services/datosAula.js';
 import { BENEFICIO } from '../services/beneficios.js';
+import { periodosDelAnio } from '../services/anio.js';
 
 // Portal del estudiante: solo ve sus propios datos.
 const router = Router();
 
+/** El estudiante con su aula del año más reciente en que estuvo matriculado. */
 async function miFicha(usuarioId) {
   const { rows } = await query(
     `SELECT e.id, e.nombres, e.apellidos, e.codigo, a.id AS aula_id, a.nombre AS aula, a.nivel, a.grado, a.tutor_id,
-            u.nombre AS tutor
-       FROM estudiantes e JOIN aulas a ON a.id = e.aula_id JOIN usuarios u ON u.id = a.tutor_id
-      WHERE e.usuario_id = $1`,
+            a.anio_id, u.nombre AS tutor
+       FROM estudiantes e
+       JOIN matriculas m ON m.estudiante_id = e.id
+       JOIN aulas a ON a.id = m.aula_id
+       JOIN anios_escolares an ON an.id = m.anio_id AND an.estado <> 'PREPARACION'
+       LEFT JOIN usuarios u ON u.id = a.tutor_id
+      WHERE e.usuario_id = $1
+      ORDER BY an.anio DESC LIMIT 1`,
     [usuarioId],
   );
   if (!rows[0]) throw new HttpError(404, 'Tu cuenta no está vinculada a ningún estudiante');
@@ -28,7 +35,7 @@ router.get('/mi-avance', async (req, res) => {
   const aula = { id: yo.aula_id, nombre: yo.aula, nivel: yo.nivel, grado: yo.grado };
   const esPrimaria = yo.nivel === 'PRIMARIA';
 
-  const { rows: periodos } = await query('SELECT id, anio, mes FROM periodos ORDER BY anio DESC, mes DESC');
+  const periodos = (await periodosDelAnio(yo.anio_id)).map(({ id, anio, mes }) => ({ id, anio, mes }));
   if (!periodos.length) throw noEncontrado('Periodo');
   const periodoId = req.query.periodo ? idSchema.parse(req.query.periodo) : periodos[0].id;
   const periodo = periodos.find((p) => p.id === periodoId);

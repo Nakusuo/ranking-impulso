@@ -159,7 +159,7 @@ function Impulsos({ estudiante, periodo, alCambiar }) {
 }
 
 export default function Beneficios() {
-  const { aula, periodo } = useOutletContext();
+  const { aula, periodo, soloLectura } = useOutletContext();
   const { datos, error, cargando, recargar } = useApi(`/aulas/${aula.id}/beneficios?periodo=${periodo.id}`);
   const [filtro, setFiltro] = useState('REVISAR');
   const [ocupado, setOcupado] = useState(false);
@@ -224,7 +224,7 @@ export default function Beneficios() {
               uno. Lo aprobado ya no se quita aunque el estudiante baje después.
             </p>
           </div>
-          {resumen.propuestos > 0 && (
+          {resumen.propuestos > 0 && !soloLectura && (
             <Boton variante="primario" cargando={ocupado} onClick={aprobarTodo}>
               Aprobar los {resumen.propuestos} propuestos
             </Boton>
@@ -303,10 +303,10 @@ export default function Beneficios() {
             </div>
             <ul className="mt-2 divide-y divide-borde/70">
               {e.beneficios.map((b) => (
-                <FilaBeneficio key={b.codigo} b={b} ocupado={ocupado} alDecidir={(b2, estado) => decidirUno(e, b2, estado)} />
+                <FilaBeneficio key={b.codigo} b={b} ocupado={ocupado || soloLectura} alDecidir={(b2, estado) => decidirUno(e, b2, estado)} />
               ))}
             </ul>
-            {e.zona === 'IMPULSO' && <Impulsos estudiante={e} periodo={periodo} alCambiar={recargar} />}
+            {e.zona === 'IMPULSO' && !soloLectura && <Impulsos estudiante={e} periodo={periodo} alCambiar={recargar} />}
           </li>
         ))}
       </ul>

@@ -3,7 +3,7 @@ import { api } from '../api.js';
 
 /* ---------- Utilidades ---------- */
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
+export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
 export const nombreMes = (p) => (p ? `${MESES[p.mes - 1]} ${p.anio}` : '');
 export const nombreMesTitulo = (p) => {
   const t = nombreMes(p);
@@ -111,6 +111,72 @@ export function Campo({ etiqueta, error, ayuda, id, className = '', ...props }) 
     </div>
   );
 }
+
+export function Selector({ etiqueta, error, ayuda, id, className = '', children, ...props }) {
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">
+        {etiqueta}
+      </label>
+      <select
+        id={id}
+        {...props}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? `${id}-error` : ayuda ? `${id}-ayuda` : undefined}
+        className={`block min-h-11 w-full rounded-xl border bg-superficie px-3 text-base text-texto ${error ? 'border-peligro' : 'border-borde'}`}
+      >
+        {children}
+      </select>
+      {error ? (
+        <p id={`${id}-error`} className="mt-1 text-sm text-peligro">
+          {error}
+        </p>
+      ) : ayuda ? (
+        <p id={`${id}-ayuda`} className="mt-1 text-xs text-texto-suave">
+          {ayuda}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function Casilla({ etiqueta, ayuda, id, ...props }) {
+  return (
+    <label htmlFor={id} className="flex cursor-pointer items-start gap-3 text-sm">
+      <input id={id} type="checkbox" {...props} className="mt-0.5 size-5 shrink-0 accent-[var(--acento)]" />
+      <span>
+        <span className="font-medium">{etiqueta}</span>
+        {ayuda && <span className="block text-xs text-texto-suave">{ayuda}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** Cabecera de una pantalla: título, explicación corta y acciones a la derecha. */
+export function Cabecera({ titulo, descripcion, children }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="max-w-2xl">
+        <h1 className="text-3xl font-bold">{titulo}</h1>
+        {descripcion && <p className="mt-1 text-sm text-texto-suave">{descripcion}</p>}
+      </div>
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+    </div>
+  );
+}
+
+/** Mensaje de error de un formulario. */
+export function ErrorFormulario({ mensaje }) {
+  if (!mensaje) return null;
+  return (
+    <p role="alert" className="rounded-lg bg-peligro-suave px-3 py-2 text-sm text-peligro">
+      {mensaje}
+    </p>
+  );
+}
+
+/** Errores de la API campo por campo: { campo: mensaje }. */
+export const erroresPorCampo = (err) => Object.fromEntries((err.detalles ?? []).filter((d) => d.campo).map((d) => [d.campo, d.mensaje]));
 
 /* ---------- Estados ---------- */
 
@@ -225,13 +291,13 @@ export function Modal({ abierto, alCerrar, titulo, children, ancho = 'max-w-lg' 
   );
 }
 
-export function Confirmar({ abierto, titulo, mensaje, textoConfirmar, alConfirmar, alCerrar, cargando }) {
+export function Confirmar({ abierto, titulo, mensaje, textoConfirmar, alConfirmar, alCerrar, cargando, variante = 'peligro' }) {
   return (
     <Modal abierto={abierto} alCerrar={alCerrar} titulo={titulo} ancho="max-w-md">
       <p className="text-sm text-texto-suave">{mensaje}</p>
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Boton onClick={alCerrar}>Cancelar</Boton>
-        <Boton variante="peligro" cargando={cargando} onClick={alConfirmar}>
+        <Boton variante={variante} cargando={cargando} onClick={alConfirmar}>
           {textoConfirmar}
         </Boton>
       </div>

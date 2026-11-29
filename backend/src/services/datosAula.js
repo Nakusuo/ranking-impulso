@@ -25,21 +25,29 @@ export const SQL_PROMEDIOS_EVALUADOS = `
     JOIN registros_mensuales r ON r.estudiante_id = pc.estudiante_id AND r.periodo_id = pc.periodo_id
    GROUP BY pc.estudiante_id, pc.periodo_id, pc.aula_id`;
 
+/** Mes anterior dentro del mismo año escolar (marzo no se compara con el año pasado: era otra aula). */
 export async function periodoAnterior(periodo) {
   const { rows } = await query(
-    'SELECT id, anio, mes FROM periodos WHERE (anio, mes) < ($1, $2) ORDER BY anio DESC, mes DESC LIMIT 1',
-    [periodo.anio, periodo.mes],
+    `SELECT p.id, p.anio, p.mes FROM periodos p JOIN periodos actual ON actual.id = $1
+      WHERE p.anio_id = actual.anio_id AND p.mes < actual.mes ORDER BY p.mes DESC LIMIT 1`,
+    [periodo.id],
   );
   return rows[0] ?? null;
 }
 
+/** Estudiantes matriculados en un aula. */
+export const SQL_ESTUDIANTES_AULA = `
+  SELECT e.id, e.nombres, e.apellidos, e.codigo
+    FROM estudiantes e JOIN matriculas m ON m.estudiante_id = e.id
+   WHERE m.aula_id = $1 ORDER BY e.apellidos, e.nombres`;
+
 /** Estudiantes, registros y promedios por curso de un aula en los periodos indicados. */
 export async function cargarDatos(aulaId, periodoIds) {
   const [est, reg, notas] = await Promise.all([
-    query('SELECT id, nombres, apellidos, codigo FROM estudiantes WHERE aula_id = $1 ORDER BY apellidos, nombres', [aulaId]),
+    query(SQL_ESTUDIANTES_AULA, [aulaId]),
     query(
-      `SELECT r.* FROM registros_mensuales r JOIN estudiantes e ON e.id = r.estudiante_id
-        WHERE e.aula_id = $1 AND r.periodo_id = ANY($2::int[])`,
+      `SELECT r.* FROM registros_mensuales r JOIN matriculas m ON m.estudiante_id = r.estudiante_id
+        WHERE m.aula_id = $1 AND r.periodo_id = ANY($2::int[])`,
       [aulaId, periodoIds],
     ),
     query(
@@ -75,21 +83,16 @@ export async function rankingDelMes(aula, periodo) {
   return { anterior, datos, resultado: calcularRanking(datos, aula.nivel) };
 }
 
-/** Rankings de todos los meses del año hasta el periodo indicado (incluido), en orden. */
+/** Rankings de todos los meses del año escolar hasta el periodo indicado (incluido), en orden. */
 export async function rankingsDelAnio(aula, periodo) {
   const { rows: periodos } = await query(
-    'SELECT id, anio, mes FROM periodos WHERE anio = $1 AND mes <= $2 ORDER BY mes',
-    [periodo.anio, periodo.mes],
+    `SELECT p.id, p.anio, p.mes FROM periodos p JOIN periodos actual ON actual.id = $1
+      WHERE p.anio_id = actual.anio_id AND p.mes <= actual.mes ORDER BY p.mes`,
+    [periodo.id],
   );
   const base = await cargarDatos(aula.id, periodos.map((p) => p.id));
   return periodos.map((p, i) => {
     const datos = armarDatos(base, p.id, periodos[i - 1]?.id);
     return { periodo: p, datos, resultado: calcularRanking(datos, aula.nivel) };
   });
-}
-
-/** ¿Es el último mes registrado del año? Ahí se proponen los beneficios anuales. */
-export async function esCierreDelAnio(periodo) {
-  const { rows } = await query('SELECT max(mes) AS ultimo FROM periodos WHERE anio = $1', [periodo.anio]);
-  return rows[0].ultimo === periodo.mes;
 }

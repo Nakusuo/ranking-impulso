@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth.jsx';
 import { CajaError, Cargando, nombreMes, nombreNivel, uno, useApi } from '../components/ui.jsx';
 import { IconoApoyo, IconoEstudiantes, IconoPromedio, IconoRegistro } from '../components/Iconos.jsx';
@@ -69,18 +69,40 @@ function TarjetaAula({ aula }) {
 
 export default function Inicio() {
   const { usuario } = useAuth();
-  const { datos, error, cargando, recargar } = useApi('/aulas');
+  const [params, setParams] = useSearchParams();
+  const esDirector = usuario.rol === 'DIRECTOR';
+  const anioElegido = params.get('anio');
+  const { datos, error, cargando, recargar } = useApi(anioElegido ? `/aulas?anio=${anioElegido}` : '/aulas');
+  // La dirección puede revisar años anteriores (solo lectura)
+  const anios = useApi(esDirector ? '/admin/anios' : null);
 
-  if (cargando) return <Cargando texto="Cargando resumen" />;
+  if (cargando && !datos) return <Cargando texto="Cargando resumen" />;
   if (error) return <CajaError error={error} alReintentar={recargar} />;
 
-  const { aulas, periodo } = datos;
+  const { aulas, periodo, anio } = datos;
+  if (!anio) {
+    return (
+      <p className="text-texto-suave">
+        Todavía no hay un año escolar en curso.
+        {esDirector && (
+          <>
+            {' '}
+            Créalo en{' '}
+            <Link to="/admin/colegio" className="font-semibold text-acento hover:underline">
+              Colegio y año
+            </Link>
+            .
+          </>
+        )}
+      </p>
+    );
+  }
+  const consultables = (anios.datos ?? []).filter((a) => a.estado !== 'PREPARACION');
   const totalEst = aulas.reduce((s, a) => s + a.total_estudiantes, 0);
   const registrados = aulas.reduce((s, a) => s + a.registrados, 0);
   const enImpulso = aulas.reduce((s, a) => s + a.en_impulso, 0);
   const sumaPromedios = aulas.reduce((s, a) => s + (a.promedio ?? 0) * a.registrados, 0);
   const promedio = registrados ? sumaPromedios / registrados : null;
-  const esDirector = usuario.rol === 'DIRECTOR';
   const niveles = ['PRIMARIA', 'SECUNDARIA'].filter((n) => aulas.some((a) => a.nivel === n));
   const mes = periodo ? nombreMes(periodo) : '';
   const conPendientes = periodo && aulas.find((a) => a.registrados < a.total_estudiantes);
@@ -93,10 +115,26 @@ export default function Inicio() {
           <h1 className="mt-1 text-3xl font-bold text-acento-suave-texto">{usuario.nombre.split(' ')[0]}</h1>
           <p className="mt-2 max-w-xl text-sm text-acento-suave-texto/80">
             {esDirector
-              ? `Resumen del colegio en ${mes}: ${aulas.length} aulas de primaria y secundaria.`
+              ? `Resumen del colegio en ${mes}: ${aulas.length} aulas.${anio.estado === 'CERRADO' ? ` El año ${anio.anio} ya cerró.` : ''}`
               : `Resumen de ${aulas.length === 1 ? 'tu aula' : 'tus aulas'} en ${mes}.`}
           </p>
         </div>
+        {esDirector && consultables.length > 1 && (
+          <label className="flex items-center gap-3 text-sm">
+            <span className="font-semibold text-acento-suave-texto">Año</span>
+            <select
+              value={anio.id}
+              onChange={(e) => setParams(e.target.value === String(consultables[0].id) ? {} : { anio: e.target.value }, { replace: true })}
+              className="min-h-11 rounded-full border-0 bg-superficie pl-4 pr-10 text-base font-semibold shadow-tarjeta"
+            >
+              {consultables.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.anio}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {!esDirector && aulas.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {conPendientes && (

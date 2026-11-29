@@ -4,7 +4,7 @@ import { Boton, CajaError, Cargando, Filtros, Modal, nombreMes, useApi } from '.
 import RegistroForm from './RegistroForm.jsx';
 
 export default function Registros() {
-  const { aula, periodo } = useOutletContext();
+  const { aula, periodo, soloLectura } = useOutletContext();
   const registros = useApi(`/aulas/${aula.id}/registros?periodo=${periodo.id}`);
   const [editando, setEditando] = useState(null); // estudiante abierto en el formulario
   const [filtro, setFiltro] = useState('TODOS');
@@ -93,9 +93,11 @@ export default function Registros() {
                     )}
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <Boton variante={e.registro ? 'secundario' : 'primario'} onClick={() => setEditando(e)}>
-                      {e.registro ? 'Editar' : 'Registrar'}
-                    </Boton>
+                    {!soloLectura && (
+                      <Boton variante={e.registro ? 'secundario' : 'primario'} onClick={() => setEditando(e)}>
+                        {e.registro ? 'Editar' : 'Registrar'}
+                      </Boton>
+                    )}
                   </td>
                 </tr>
               ))}

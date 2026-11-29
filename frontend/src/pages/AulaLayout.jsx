@@ -6,7 +6,7 @@ export default function AulaLayout() {
   const { aulaId } = useParams();
   const [params, setParams] = useSearchParams();
   const aula = useApi(`/aulas/${aulaId}`);
-  const periodos = useApi('/periodos');
+  const periodos = useApi(`/periodos?aula=${aulaId}`);
 
   if (aula.cargando || periodos.cargando) return <Cargando texto="Cargando aula" />;
   if (aula.error || periodos.error) {
@@ -17,12 +17,15 @@ export default function AulaLayout() {
   const periodo = lista.find((p) => String(p.id) === params.get('periodo')) || lista[0];
   const busqueda = periodo ? `?periodo=${periodo.id}` : '';
   const elegirPeriodo = (id) => setParams({ periodo: String(id) }, { replace: true });
+  const soloLectura = aula.datos.anio_estado === 'CERRADO';
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold text-acento">{nombreNivel(aula.datos.nivel)}</p>
+          <p className="text-sm font-semibold text-acento">
+            {nombreNivel(aula.datos.nivel)}, año {aula.datos.anio}
+          </p>
           <h1 className="text-3xl font-bold">Aula {aula.datos.nombre}</h1>
         </div>
         {lista.length > 0 && (
@@ -60,9 +63,15 @@ export default function AulaLayout() {
         ))}
       </nav>
 
+      {soloLectura && (
+        <p role="status" className="mt-5 rounded-2xl bg-superficie-2 px-4 py-3 text-sm text-texto-suave">
+          El año escolar {aula.datos.anio} ya cerró: puedes consultar sus notas, ranking y beneficios, pero ya no modificarlos.
+        </p>
+      )}
+
       <div className="mt-6">
         {periodo ? (
-          <Outlet context={{ aula: aula.datos, periodo, elegirPeriodo }} />
+          <Outlet context={{ aula: aula.datos, periodo, elegirPeriodo, soloLectura }} />
         ) : (
           <p className="text-texto-suave">Todavía no hay meses creados.</p>
         )}

@@ -3,7 +3,7 @@
 Base en producción: `https://ranking-impulso-api.vercel.app/api`
 Base en local: `http://localhost:4000/api`
 
-Todas las respuestas son JSON. Todas las rutas, salvo `POST /auth/login` y `GET /health`, exigen el header:
+Todas las respuestas son JSON. Todas las rutas, salvo `POST /auth/login`, `GET /health` y `GET /colegio`, exigen el header:
 
 ```
 Authorization: Bearer <token>
@@ -13,9 +13,12 @@ Además, cada grupo de rutas exige un rol (si no, responde 403 "Tu rol no tiene 
 
 | Rutas | Roles |
 |---|---|
-| `/aulas/*`, `/estudiantes/*`, `/registros/*`, `/beneficios/*`, `/metas/*` | Tutor (solo sus aulas) y dirección |
-| `/mis-cursos`, `/pruebas/*` | Profesor (solo sus cursos), tutor (ver las pruebas de su aula) y dirección |
+| `/aulas/*`, `/estudiantes/*`, `/registros/*`, `/beneficios/*`, `/metas/*` | Docente que es tutor (solo su aula) y dirección |
+| `/mis-cursos`, `/pruebas/*` | Docente (solo sus cursos; si es tutor, ve las pruebas de su aula) y dirección |
+| `/admin/*` | Dirección |
 | `/mi-avance` | Estudiante (solo sus datos) |
+
+Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro con `?anio=ID`. Los datos de un año cerrado se pueden leer pero no cambiar: cualquier cambio responde 409 "El año escolar está cerrado".
 
 ## Resumen
 
@@ -24,7 +27,8 @@ Además, cada grupo de rutas exige un rol (si no, responde 403 "Tu rol no tiene 
 | POST | `/auth/login` | Inicia sesión y devuelve el token |
 | GET | `/auth/me` | Usuario dueño del token |
 | GET | `/health` | Estado de la API y de la base de datos |
-| GET | `/aulas` | Aulas del usuario con el resumen del último mes |
+| GET | `/colegio` | Nombre del colegio (público, para el login) |
+| GET | `/aulas?anio=` | Aulas del usuario con el resumen del mes en curso |
 | GET | `/aulas/:id` | Datos de un aula |
 | GET | `/aulas/:id/estudiantes` | Estudiantes del aula |
 | GET | `/aulas/:id/registros?periodo=` | Estudiantes del aula con su registro del mes (o `null`) |
@@ -44,7 +48,9 @@ Además, cada grupo de rutas exige un rol (si no, responde 403 "Tu rol no tiene 
 | DELETE | `/pruebas/:id` | Elimina una prueba y sus notas |
 | GET | `/mi-avance?periodo=` | Portal del estudiante: zona, notas, evolución, impulsos y beneficios |
 | GET | `/estudiantes/:id` | Un estudiante |
-| POST | `/estudiantes` | Crea un estudiante |
+| POST | `/estudiantes` | Crea un estudiante con su cuenta (devuelve la contraseña temporal) |
+| POST | `/estudiantes/importar` | Crea varios estudiantes de un aula a la vez (desde Excel) |
+| POST | `/estudiantes/:id/restablecer-acceso` | Nueva contraseña temporal para su cuenta |
 | PUT | `/estudiantes/:id` | Edita un estudiante |
 | DELETE | `/estudiantes/:id` | Elimina un estudiante y sus registros |
 | GET | `/registros/:id` | Hábitos y convivencia de un estudiante en un mes |
@@ -52,7 +58,17 @@ Además, cada grupo de rutas exige un rol (si no, responde 403 "Tu rol no tiene 
 | PUT | `/registros/:id` | Corrige un registro |
 | DELETE | `/registros/:id` | Elimina un registro |
 | GET | `/cursos?nivel=` | Cursos de `PRIMARIA` o `SECUNDARIA` |
-| GET | `/periodos` | Meses disponibles, del más reciente al más antiguo |
+| GET | `/periodos?anio=` o `?aula=` | Meses del año que ya empezaron, del más reciente al más antiguo |
+| GET, PUT | `/admin/colegio` | Datos del colegio |
+| GET, POST | `/admin/anios` | Años escolares; crear uno (puede copiar aulas y profesores de otro) |
+| PUT, DELETE | `/admin/anios/:id` | Meses y bimestres o trimestres; borrar un año en preparación |
+| GET, PUT | `/admin/anios/:id/promocion` | Resultado de cada estudiante y su aula del año nuevo |
+| POST | `/admin/anios/:id/activar` | Cierra el año actual y empieza el nuevo |
+| GET, POST, PUT, DELETE | `/admin/cursos` | Cursos por nivel, priorizados y activos |
+| GET, POST, PUT, DELETE | `/admin/aulas` | Aulas de un año con su tutor |
+| GET, PUT | `/admin/aulas/:id/asignaciones` | Profesor de cada curso en el aula |
+| GET, POST, PUT | `/admin/personal` | Cuentas de dirección y docentes |
+| POST | `/admin/personal/:id/restablecer` | Nueva contraseña temporal |
 
 ## Errores
 
@@ -102,11 +118,16 @@ Respuesta 200:
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "usuario": { "id": 12, "nombre": "Carmen Rojas", "email": "tutor.secundaria@impulso.edu.pe", "rol": "TUTOR" }
+  "usuario": {
+    "id": 12, "nombre": "Carmen Rojas", "email": "tutor.secundaria@impulso.edu.pe", "rol": "DOCENTE",
+    "debeCambiarPassword": false, "esTutor": true, "dictaCursos": false
+  }
 }
 ```
 
-Con correo o contraseña incorrectos responde 401 `{"error":"Correo o contraseña incorrectos"}`, sin decir cuál de los dos falló.
+`esTutor` y `dictaCursos` se calculan con el año activo; el front arma el menú con ellos.
+
+Con correo o contraseña incorrectos responde 401 `{"error":"Correo o contraseña incorrectos"}`, sin decir cuál de los dos falló. Una cuenta desactivada responde 403.
 
 ### GET /auth/me
 
@@ -128,11 +149,12 @@ Si la base de datos no responde, devuelve 503 con `"estado": "degradado"`.
 
 ### GET /aulas
 
-Un tutor recibe solo sus aulas; la directora recibe todas.
+Un tutor recibe solo sus aulas; la directora recibe todas. Sin `?anio=`, las del año activo.
 
 ```json
 {
-  "periodo": { "id": 9, "anio": 2026, "mes": 11 },
+  "anio": { "id": 1, "anio": 2026, "mesInicio": 3, "mesFin": 11, "tipoTramo": "BIMESTRE", "estado": "ACTIVO" },
+  "periodo": { "id": 9, "anio": 2026, "mes": 11, "anioId": 1 },
   "aulas": [
     {
       "id": 11, "nombre": "3.° B", "nivel": "SECUNDARIA", "grado": 3, "tutor": "Carmen Rojas",
@@ -191,14 +213,36 @@ Lista todos los estudiantes del aula; `registro` es `null` para quienes están p
 ### POST /estudiantes
 
 ```json
-{ "nombres": "Lucía", "apellidos": "Quispe Ramos", "codigo": "E20260400", "aulaId": 11 }
+{ "nombres": "Lucía", "apellidos": "Quispe Ramos", "codigo": "E20260400", "dni": "71234567", "aulaId": 11 }
 ```
 
-Responde 201 con el estudiante creado. Reglas: nombres y apellidos de 2 a 80 caracteres, código de 3 a 20 y único, y el aula debe ser del tutor.
+Responde 201 con el estudiante, su correo del portal y una contraseña temporal que solo se devuelve esta vez:
+
+```json
+{ "id": 328, "nombres": "Lucía", "apellidos": "Quispe Ramos", "codigo": "E20260400",
+  "email": "e20260400@alumnos.impulso.edu.pe", "password": "kmtr-4829" }
+```
+
+Reglas: nombres y apellidos de 2 a 80 caracteres, código de 3 a 20 y único, DNI opcional y único, y el aula debe ser del tutor. Lo matricula en el aula para el año de esa aula.
+
+### POST /estudiantes/importar
+
+```json
+{ "aulaId": 11, "estudiantes": [ { "codigo": "E20270001", "apellidos": "Rojas Paz", "nombres": "Ana", "dni": "" } ] }
+```
+
+Es todo o nada: si alguna fila tiene un problema (código o DNI repetido en el archivo o ya registrado), responde 400 con la lista por fila y no crea a nadie:
+
+```json
+{ "error": "Hay filas con problemas: corrígelas y vuelve a importar",
+  "detalles": [ { "fila": 3, "mensaje": "Ya existe un estudiante con el código E20260001" } ] }
+```
+
+Si todo está bien, responde 201 con `{ creados, estudiantes }`, cada uno con su contraseña temporal. Máximo 80 por aula.
 
 ### PUT /estudiantes/:id
 
-Mismo cuerpo que el POST. Si cambia `aulaId`, la nueva aula también debe ser del tutor.
+Mismo cuerpo que el POST. Si cambia `aulaId`, la nueva aula debe ser del tutor y del mismo año escolar.
 
 ### DELETE /estudiantes/:id
 
@@ -349,3 +393,65 @@ Mismo cuerpo sin `estudianteId` ni `periodoId`.
 ### DELETE /registros/:id
 
 Responde 204.
+
+---
+
+## Administración del colegio
+
+Solo dirección. Pantallas: Colegio y año, Cursos, Aulas y profesores, Personal y Cambio de año.
+
+### POST /admin/anios
+
+```json
+{ "anio": 2027, "mesInicio": 3, "mesFin": 12, "tipoTramo": "TRIMESTRE", "copiarDeAnioId": 1 }
+```
+
+Crea el año en `PREPARACION` (si no hay ninguno activo, queda `ACTIVO`), sus meses y sus trimestres repartidos parejo. Con `copiarDeAnioId` copia las aulas, sus tutores y los profesores de cada curso (solo cuentas y cursos activos). Solo puede haber un año en preparación.
+
+### PUT /admin/anios/:id
+
+```json
+{ "mesInicio": 3, "mesFin": 11, "tipoTramo": "BIMESTRE",
+  "tramos": [ { "numero": 1, "mesInicio": 3, "mesFin": 5 }, { "numero": 2, "mesInicio": 6, "mesFin": 7 },
+              { "numero": 3, "mesInicio": 8, "mesFin": 9 }, { "numero": 4, "mesInicio": 10, "mesFin": 11 } ] }
+```
+
+Los tramos deben cubrir todo el año sin huecos ni cruces. Los meses solo se cambian mientras el año está en preparación.
+
+### GET /admin/anios/:id/promocion
+
+Para el año en preparación: cada estudiante del año activo con el resultado y el aula propuestos. Por defecto pasa al grado siguiente en la misma sección (6.° de primaria va a 1.° de secundaria) y 5.° de secundaria egresa.
+
+```json
+{ "id": 261, "nombres": "Fernanda", "apellidos": "Castro Salazar",
+  "aulaActual": { "id": 11, "nombre": "3.° B", "nivel": "SECUNDARIA", "grado": 3 },
+  "resultado": "PROMOVIDO", "aulaDestinoId": 25, "guardado": false }
+```
+
+### PUT /admin/anios/:id/promocion
+
+```json
+{ "decisiones": [ { "estudianteId": 261, "resultado": "REPITE", "aulaDestinoId": 24 } ] }
+```
+
+Guarda el resultado en la matrícula del año actual y crea la del año nuevo. Quien se retira queda con la cuenta desactivada; quien egresa conserva el acceso a su historial.
+
+### POST /admin/anios/:id/activar
+
+Cierra el año activo y activa el nuevo. Si faltan estudiantes sin resultado responde 409 con `{ "detalles": { "pendientes": 12 } }`; con `{ "forzar": true }` lo activa igual.
+
+### PUT /admin/aulas/:id/asignaciones
+
+```json
+{ "asignaciones": [ { "cursoId": 8, "docenteId": 16 }, { "cursoId": 9, "docenteId": null } ] }
+```
+
+`docenteId: null` deja el curso sin profesor.
+
+### POST /admin/personal
+
+```json
+{ "nombre": "Rosa Valverde", "email": "rosa.valverde@impulso.edu.pe", "rol": "DOCENTE" }
+```
+
+Responde 201 con la cuenta y su contraseña temporal. Para que un docente sea tutor se le asigna un aula (`PUT /admin/aulas/:id` con `tutorId`). Las cuentas no se borran: se desactivan con `PUT /admin/personal/:id` y `"activo": false`, así sus notas y registros se conservan.
