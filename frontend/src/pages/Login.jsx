@@ -10,6 +10,7 @@ const CUENTAS_DEMO = [
   { email: 'tutor.primaria@impulso.edu.pe', rol: 'Tutor', detalle: '5.° A primaria' },
   { email: 'estudiante.primaria@impulso.edu.pe', rol: 'Estudiante', detalle: '5.° A, Zona Destacada' },
   { email: 'director@impulso.edu.pe', rol: 'Directora', detalle: 'Todo el colegio' },
+  { email: '40000261', rol: 'Familia (entra con DNI)', detalle: 'Padre de dos hermanos' },
 ];
 const mostrarDemo = import.meta.env.VITE_MOSTRAR_CUENTAS_DEMO !== 'false';
 
@@ -31,7 +32,7 @@ export default function Login() {
     e.preventDefault();
     setError(null);
     if (!email.trim() || !password) {
-      setError('Ingresa tu correo y tu contraseña.');
+      setError('Ingresa tu correo o DNI y tu contraseña.');
       return;
     }
     setEnviando(true);
@@ -78,7 +79,7 @@ export default function Login() {
           <h1 className="text-2xl font-bold">Iniciar sesión</h1>
           <p className="mt-1 text-sm text-texto-suave">
             {colegio.datos?.nombre && colegio.datos.nombre !== 'Ranking Impulso' ? `${colegio.datos.nombre}: portal` : 'Portal'} de notas
-            para estudiantes, profesores, tutores y dirección
+            para estudiantes, familias, profesores, tutores y dirección
           </p>
 
           <form onSubmit={enviar} noValidate className="mt-6">
@@ -90,10 +91,12 @@ export default function Login() {
             <div className="space-y-4">
               <Campo
                 id="email"
-                etiqueta="Correo"
-                type="email"
+                etiqueta="Correo o DNI"
+                type="text"
                 autoComplete="username"
-                placeholder="nombre@impulso.edu.pe"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="nombre@impulso.edu.pe o tu DNI"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />

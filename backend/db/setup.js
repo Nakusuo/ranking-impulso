@@ -337,6 +337,31 @@ async function main() {
       if (est) usuarios[est[5] - 1][2] = email;
     }
 
+    // Familias: un apoderado por estudiante (DNI ficticio 40000000 + id). Sin usar el azar, así lo demás no cambia.
+    // La familia de demostración tiene dos hijos: la estudiante de 3.° B y, como hermano, el de 5.° A de primaria.
+    const delId = (id) => estudiantes.find((e) => e[0] === id);
+    const hija = delId(demoSecundaria);
+    const hermano = delId(demoPrimaria);
+    if (hija && hermano) {
+      hermano[2] = hija[2]; // mismos apellidos
+      usuarios[hermano[5] - 1][1] = `${hermano[1]} ${hermano[2]}`;
+    }
+    const ADULTOS = { Madre: ['Rosa', 'María', 'Julia', 'Carmen', 'Elena', 'Luz', 'Gloria', 'Norma'], Padre: ['Juan', 'Carlos', 'José', 'Luis', 'Pedro', 'Víctor', 'Jorge', 'Miguel'] };
+    const apoderados = [];
+    const vinculos = [];
+    let siguienteUsuario = usuarios.length + 1;
+    for (const e of estudiantes) {
+      if (hermano && e[0] === hermano[0]) continue; // lo vincula la familia de su hermana
+      const parentesco = e[0] % 3 === 0 ? 'Padre' : 'Madre';
+      const [paterno, materno] = e[2].split(' ');
+      const apellidos = parentesco === 'Padre' ? `${paterno} ${APELLIDOS[(e[0] * 11) % APELLIDOS.length]}` : `${materno} ${APELLIDOS[(e[0] * 13) % APELLIDOS.length]}`;
+      const id = siguienteUsuario++;
+      const esDemo = e[0] === demoSecundaria;
+      apoderados.push([id, `${ADULTOS[parentesco][e[0] % 8]} ${apellidos}`, esDemo ? 'familia@impulso.edu.pe' : null, String(40000000 + e[0]), hash, 'APODERADO']);
+      vinculos.push([id, e[0], parentesco]);
+      if (esDemo && hermano) vinculos.push([id, hermano[0], parentesco]);
+    }
+
     await client.query(
       'INSERT INTO colegio (nombre, codigo_modular, ugel, dominio_correo) VALUES ($1, $2, $3, $4)',
       [COLEGIO.nombre, COLEGIO.codigoModular, COLEGIO.ugel, COLEGIO.dominio],
@@ -367,6 +392,20 @@ async function main() {
     await insertarLote(client, 'estudiantes', ['id', 'nombres', 'apellidos', 'codigo', 'dni', 'usuario_id'],
       ['int', 'text', 'text', 'text', 'text', 'int'], estudiantes);
     await insertarLote(client, 'matriculas', ['estudiante_id', 'aula_id', 'anio_id'], ['int', 'int', 'int'], matriculas);
+    await insertarLote(client, 'usuarios', ['id', 'nombre', 'email', 'dni', 'password_hash', 'rol'],
+      ['int', 'text', 'text', 'text', 'text', 'rol_usuario'], apoderados);
+    await insertarLote(client, 'vinculos_familia', ['apoderado_id', 'estudiante_id', 'parentesco'], ['int', 'int', 'text'], vinculos);
+    // Mensajes de la tutora de 3.° B: uno para toda el aula y uno para la familia de demostración
+    const tutora3B = tutorDe.get('tutor.secundaria');
+    const aula3B = aulas.find((a) => a[2] === 'SECUNDARIA' && a[3] === 3 && a[4] === 'B')[0];
+    await client.query(
+      `INSERT INTO mensajes (aula_id, estudiante_id, autor_id, asunto, cuerpo, creado_en) VALUES
+       ($1, NULL, $2, 'Reunión de padres del cuarto bimestre',
+        'Estimadas familias: el viernes 4 de diciembre a las 6 p. m. tendremos la reunión de cierre del año en el aula. Revisaremos la libreta del cuarto bimestre y los beneficios del mes. Los esperamos.', '2026-11-25 18:30-05'),
+       ($1, $3, $2, 'Plan de apoyo de noviembre',
+        'Buenas tardes. Este mes acordamos con su hija dos metas cortas: subir Comunicación y entregar todas las tareas. En el portal puede ver cómo va y qué hacer en casa. Cualquier duda, me escribe por la agenda.', '2026-11-20 16:00-05')`,
+      [aula3B, tutora3B, demoSecundaria],
+    );
     await insertarLote(client, 'pruebas', ['id', 'aula_id', 'curso_id', 'periodo_id', 'tipo_id', 'semana', 'fecha', 'tema', 'creado_por'],
       ['int', 'int', 'int', 'int', 'int', 'int', 'date', 'text', 'int'], pruebas);
     await insertarLote(client, 'notas_prueba', ['prueba_id', 'estudiante_id', 'nota'], ['int', 'int', 'int'], notasPrueba);
@@ -390,7 +429,8 @@ async function main() {
     console.log(
       `✓ ${usuarios.length} usuarios, ${aulas.length} aulas, ${estudiantes.length} estudiantes, ${periodos.length} meses\n` +
         `✓ ${pruebas.length} pruebas semanales con ${notasPrueba.length} notas, ${registros.length} registros de hábitos\n` +
-        `✓ ${decisiones.length} decisiones de beneficios y ${metas.length} impulsos (metas)`,
+        `✓ ${decisiones.length} decisiones de beneficios y ${metas.length} impulsos (metas)\n` +
+        `✓ ${apoderados.length} apoderados vinculados a ${vinculos.length} estudiantes`,
     );
     console.log(`\nCuentas de la demo (contraseña: ${PASSWORD_DEMO})`);
     console.log('  director@impulso.edu.pe              → todas las aulas');
@@ -399,6 +439,7 @@ async function main() {
     console.log('  docente.matematica@impulso.edu.pe    → profesor de Matemática de secundaria');
     console.log('  estudiante.secundaria@impulso.edu.pe → estudiante de 3.° B en Zona Impulso');
     console.log('  estudiante.primaria@impulso.edu.pe   → estudiante de 5.° A en Zona Destacada');
+    console.log(`  familia@impulso.edu.pe o DNI ${40000000 + demoSecundaria} → apoderada de esos dos hermanos`);
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('✗ Error:', err.message);

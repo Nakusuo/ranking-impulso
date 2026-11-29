@@ -7,8 +7,13 @@ import { datosSesion, firmarToken, requiereAuth } from '../middleware/auth.js';
 
 const router = Router();
 
+// Se entra con el correo o con el DNI (muchos apoderados no tienen correo)
 const loginSchema = z.object({
-  email: z.email('Correo inválido').trim().toLowerCase(),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine((v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) || /^[0-9a-z]{8,12}$/.test(v), 'Escribe tu correo o tu DNI'),
   password: z.string().min(1, 'Ingresa tu contraseña'),
 });
 
@@ -17,12 +22,15 @@ const sinActivo = ({ activo, ...resto }) => resto;
 // POST /api/auth/login → devuelve el token JWT
 router.post('/login', async (req, res) => {
   const { email, password } = loginSchema.parse(req.body);
-  const { rows } = await query('SELECT id, nombre, rol, activo, password_hash FROM usuarios WHERE email = $1', [email]);
+  const columna = email.includes('@') ? 'email' : 'upper(dni)';
+  const { rows } = await query(`SELECT id, nombre, rol, activo, password_hash FROM usuarios WHERE ${columna} = $1`, [
+    email.includes('@') ? email : email.toUpperCase(),
+  ]);
   const usuario = rows[0];
   // Mismo mensaje si falla el correo o la contraseña, para no revelar qué cuentas existen.
   if (!usuario || !(await bcrypt.compare(password, usuario.password_hash))) {
     req.log.warn({ email }, 'Intento de login fallido');
-    throw new HttpError(401, 'Correo o contraseña incorrectos');
+    throw new HttpError(401, 'Usuario o contraseña incorrectos');
   }
   if (!usuario.activo) {
     req.log.warn({ usuarioId: usuario.id }, 'Login de una cuenta desactivada');

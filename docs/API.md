@@ -18,6 +18,7 @@ Además, cada grupo de rutas exige un rol (si no, responde 403 "Tu rol no tiene 
 | `/asistencia/*` | Tutor o profesor que dicta en el aula, y dirección |
 | `/admin/*` | Dirección |
 | `/mi-avance`, `/mi-libreta` | Estudiante (solo sus datos) |
+| `/familia/*` | Apoderado (solo sus hijos, sin nombres de otros estudiantes) |
 
 Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro con `?anio=ID`. Los datos de un año cerrado se pueden leer pero no cambiar: cualquier cambio responde 409 "El año escolar está cerrado".
 
@@ -55,6 +56,13 @@ Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro c
 | GET | `/asistencia?aula=&fecha=` | Estado de cada estudiante ese día |
 | PUT | `/asistencia` | Guarda la asistencia del día |
 | GET | `/mi-libreta?tramo=` | Libreta del estudiante |
+| GET | `/familia/hijos` | Hijos del apoderado con su aula y mensajes sin leer |
+| GET | `/familia/hijos/:id/avance?periodo=` | Avance del hijo, su asistencia y consejos para casa |
+| GET | `/familia/hijos/:id/libreta?tramo=` | Libreta del hijo |
+| GET | `/familia/mensajes` | Mensajes del colegio para la familia |
+| POST | `/familia/mensajes/:id/leido` | Marca un mensaje como leído |
+| GET | `/aulas/:id/familias` | Estudiantes del aula con sus apoderados (tutor) |
+| GET, POST | `/aulas/:id/mensajes` | Mensajes del tutor a una familia o a toda el aula |
 | GET | `/mi-avance?periodo=` | Portal del estudiante: zona, notas, evolución, impulsos y beneficios |
 | GET | `/estudiantes/:id` | Un estudiante |
 | POST | `/estudiantes` | Crea un estudiante con su cuenta (devuelve la contraseña temporal) |
@@ -81,6 +89,11 @@ Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro c
 | GET, POST, PUT, DELETE | `/admin/tipos-evaluacion` | Tipos de evaluación y su peso |
 | POST | `/admin/anios/:id/tramos/:numero/cerrar` o `/reabrir` | Cierra o reabre un bimestre |
 | GET, PUT | `/admin/correcciones` | Pedidos de corrección: listar y aprobar o rechazar |
+| GET, POST, PUT | `/admin/apoderados` | Apoderados: buscar, crear (con sus hijos) y editar |
+| POST, DELETE | `/admin/apoderados/:id/vinculos` | Vincular o desvincular un hijo |
+| POST | `/admin/apoderados/:id/restablecer` | Nueva contraseña temporal |
+| POST | `/admin/apoderados/importar` | Apoderados y vínculos desde Excel |
+| GET | `/admin/estudiantes?q=` | Buscar estudiantes del año activo para vincularlos |
 
 ## Errores
 
@@ -118,6 +131,8 @@ Cada respuesta incluye el header `x-request-id`, que permite encontrar esa petic
 ## Autenticación
 
 ### POST /auth/login
+
+Se entra con el correo o con el DNI (los apoderados suelen entrar con su DNI): el campo `email` acepta cualquiera de los dos.
 
 ```bash
 curl -X POST https://ranking-impulso-api.vercel.app/api/auth/login \
@@ -506,3 +521,50 @@ Cierra el año activo y activa el nuevo. Si faltan estudiantes sin resultado res
 ```
 
 Responde 201 con la cuenta y su contraseña temporal. Para que un docente sea tutor se le asigna un aula (`PUT /admin/aulas/:id` con `tutorId`). Las cuentas no se borran: se desactivan con `PUT /admin/personal/:id` y `"activo": false`, así sus notas y registros se conservan.
+
+---
+
+## Portal de la familia
+
+El apoderado entra con su DNI y ve a sus hijos. Lo que ve de cada hijo es lo mismo que ve el estudiante en su portal, sin el Top 5 ni el Top mejora (para no mostrar nombres de otros estudiantes), más su asistencia del mes y consejos para casa.
+
+### GET /familia/hijos/:id/avance
+
+```json
+{
+  "estudiante": { "id": 261, "nombres": "Fernanda", "apellidos": "Castro Salazar" },
+  "actual": { "zona": "IMPULSO", "promedio": 12.8, "mejora": -1.4, "puesto": 20, "evaluados": 26 },
+  "top5": [],
+  "asistenciaDiaria": null,
+  "consejos": [
+    { "titulo": "Refuercen Comunicación", "texto": "Es su curso más bajo este mes (11,3). Pídale que le explique lo último que vio en clase..." }
+  ]
+}
+```
+
+Si el estudiante no es su hijo responde 403 "Solo puedes ver a tus hijos". Los consejos salen de `services/familia.js`: sus metas del mes, su curso más bajo si está en 13 o menos, y sus hábitos bajos (tareas, asistencia, puntualidad, lectura); como máximo cuatro.
+
+### POST /aulas/:id/mensajes
+
+```json
+{ "estudianteId": null, "asunto": "Reunión de padres", "cuerpo": "Estimadas familias: ..." }
+```
+
+Con `estudianteId` va solo a la familia de ese estudiante; con `null`, a todas las familias del aula. `GET /aulas/:id/mensajes` devuelve cada mensaje con `destinatarios` y `leidos`.
+
+### POST /admin/apoderados
+
+```json
+{ "nombre": "Rosa Quispe Mamani", "dni": "41234567", "telefono": "987654321",
+  "hijos": [ { "estudianteId": 261, "parentesco": "Madre" } ] }
+```
+
+Responde 201 con la contraseña temporal (se ve una sola vez). Si el DNI ya existe responde 409: se busca al apoderado y se le vincula el hijo.
+
+### POST /admin/apoderados/importar
+
+```json
+{ "filas": [ { "codigoEstudiante": "E20260002", "dni": "41234567", "nombre": "Rosa Quispe Mamani", "parentesco": "Madre" } ] }
+```
+
+Una fila por hijo. Los apoderados que ya existen (por DNI) solo se vinculan; los nuevos se crean con contraseña temporal. Si alguna fila tiene problemas no se guarda nada y se devuelven los problemas por fila.

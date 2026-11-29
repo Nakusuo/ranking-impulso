@@ -720,4 +720,209 @@ router.put('/correcciones/:id', async (req, res) => {
   res.json({ ok: true, estado: d.estado });
 });
 
+/* ---------- Familias: apoderados y sus hijos ---------- */
+
+const dniApoderado = z.string().trim().toUpperCase().regex(/^[0-9A-Z]{8,12}$/, 'DNI de 8 dígitos (o carné de extranjería)');
+const vinculoSchema = z.object({
+  estudianteId: idSchema,
+  parentesco: z.string().trim().min(3, 'Escribe el parentesco').max(30),
+});
+const apoderadoSchema = z.object({
+  nombre: z.string().trim().min(3, 'Mínimo 3 caracteres').max(120),
+  dni: dniApoderado,
+  email: z.email('Correo inválido').trim().toLowerCase().optional().nullable().or(z.literal('').transform(() => null)),
+  telefono: z.string().trim().max(20).optional().nullable().transform((v) => v || null),
+  activo: z.boolean().optional(),
+});
+
+async function listaApoderados(where, params) {
+  const { rows } = await query(
+    `SELECT u.id, u.nombre, u.dni, u.email, u.telefono, u.activo,
+            coalesce(json_agg(json_build_object('estudianteId', e.id, 'nombre', e.nombres || ' ' || e.apellidos,
+                                                'codigo', e.codigo, 'parentesco', v.parentesco, 'aula', ult.aula))
+                     FILTER (WHERE e.id IS NOT NULL), '[]') AS hijos
+       FROM usuarios u
+       LEFT JOIN vinculos_familia v ON v.apoderado_id = u.id
+       LEFT JOIN estudiantes e ON e.id = v.estudiante_id
+       LEFT JOIN LATERAL (
+         SELECT a.nombre || ' ' || lower(a.nivel::text) AS aula FROM matriculas m
+           JOIN aulas a ON a.id = m.aula_id JOIN anios_escolares an ON an.id = m.anio_id
+          WHERE m.estudiante_id = e.id ORDER BY an.anio DESC LIMIT 1
+       ) ult ON true
+      WHERE u.rol = 'APODERADO' AND (${where})
+      GROUP BY u.id ORDER BY u.nombre LIMIT 50`,
+    params,
+  );
+  return rows;
+}
+
+// GET /api/admin/apoderados?q= → busca por nombre o DNI del apoderado, o por nombre o código de un hijo
+router.get('/apoderados', async (req, res) => {
+  const q = String(req.query.q ?? '').trim();
+  if (q.length < 2) {
+    const { rows } = await query(
+      `SELECT count(*)::int AS apoderados,
+              (SELECT count(*)::int FROM matriculas m JOIN anios_escolares an ON an.id = m.anio_id AND an.estado = 'ACTIVO'
+                WHERE NOT EXISTS (SELECT 1 FROM vinculos_familia v WHERE v.estudiante_id = m.estudiante_id)) AS "estudiantesSinApoderado"
+         FROM usuarios WHERE rol = 'APODERADO'`,
+    );
+    return res.json({ resumen: rows[0], apoderados: [] });
+  }
+  const patron = `%${q.toLowerCase()}%`;
+  const apoderados = await listaApoderados(
+    `lower(u.nombre) LIKE $1 OR upper(coalesce(u.dni, '')) = upper($2) OR EXISTS (
+       SELECT 1 FROM vinculos_familia v2 JOIN estudiantes e2 ON e2.id = v2.estudiante_id
+        WHERE v2.apoderado_id = u.id AND (lower(e2.nombres || ' ' || e2.apellidos) LIKE $1 OR upper(e2.codigo) = upper($2)))`,
+    [patron, q],
+  );
+  res.json({ resumen: null, apoderados });
+});
+
+// GET /api/admin/estudiantes?q= → estudiantes del año activo para vincularlos
+router.get('/estudiantes', async (req, res) => {
+  const q = String(req.query.q ?? '').trim();
+  if (q.length < 2) return res.json([]);
+  const { rows } = await query(
+    `SELECT e.id, e.nombres, e.apellidos, e.codigo, e.dni, a.nombre AS aula, a.nivel
+       FROM estudiantes e
+       JOIN matriculas m ON m.estudiante_id = e.id
+       JOIN anios_escolares an ON an.id = m.anio_id AND an.estado = 'ACTIVO'
+       JOIN aulas a ON a.id = m.aula_id
+      WHERE lower(e.nombres || ' ' || e.apellidos) LIKE $1 OR upper(e.codigo) = upper($2) OR e.dni = $2
+      ORDER BY e.apellidos, e.nombres LIMIT 20`,
+    [`%${q.toLowerCase()}%`, q],
+  );
+  res.json(rows);
+});
+
+// POST /api/admin/apoderados → cuenta del apoderado (entra con su DNI) y sus hijos. La contraseña temporal se ve una vez.
+router.post('/apoderados', async (req, res) => {
+  const d = apoderadoSchema.extend({ hijos: z.array(vinculoSchema).min(1, 'Vincula al menos un hijo').max(10) }).parse(req.body);
+  const password = generarPassword();
+  const creado = await transaccion(async (client) => {
+    const { rows } = await client.query(
+      `INSERT INTO usuarios (nombre, email, dni, telefono, password_hash, rol, debe_cambiar_password)
+       VALUES ($1, $2, $3, $4, $5, 'APODERADO', true) RETURNING id, nombre, dni, email`,
+      [d.nombre, d.email ?? null, d.dni, d.telefono ?? null, await hashPassword(password)],
+    );
+    for (const h of d.hijos) {
+      await client.query('INSERT INTO vinculos_familia (apoderado_id, estudiante_id, parentesco) VALUES ($1, $2, $3)', [
+        rows[0].id, h.estudianteId, h.parentesco,
+      ]);
+    }
+    return rows[0];
+  });
+  req.log.info({ apoderadoId: creado.id, hijos: d.hijos.length }, 'Apoderado creado');
+  res.status(201).json({ ...creado, password });
+});
+
+async function apoderadoAdmin(id) {
+  const { rows } = await query("SELECT id, nombre FROM usuarios WHERE id = $1 AND rol = 'APODERADO'", [id]);
+  if (!rows[0]) throw noEncontrado('Apoderado');
+  return rows[0];
+}
+
+router.put('/apoderados/:id', async (req, res) => {
+  const ap = await apoderadoAdmin(idParam(req));
+  const d = apoderadoSchema.parse(req.body);
+  const { rows } = await query(
+    `UPDATE usuarios SET nombre = $1, dni = $2, email = $3, telefono = $4, activo = $5 WHERE id = $6
+     RETURNING id, nombre, dni, email, telefono, activo`,
+    [d.nombre, d.dni, d.email ?? null, d.telefono ?? null, d.activo ?? true, ap.id],
+  );
+  res.json(rows[0]);
+});
+
+router.post('/apoderados/:id/vinculos', async (req, res) => {
+  const ap = await apoderadoAdmin(idParam(req));
+  const d = vinculoSchema.parse(req.body);
+  await query(
+    `INSERT INTO vinculos_familia (apoderado_id, estudiante_id, parentesco) VALUES ($1, $2, $3)
+     ON CONFLICT (apoderado_id, estudiante_id) DO UPDATE SET parentesco = EXCLUDED.parentesco`,
+    [ap.id, d.estudianteId, d.parentesco],
+  );
+  res.status(201).json({ ok: true });
+});
+
+router.delete('/apoderados/:id/vinculos/:estudianteId', async (req, res) => {
+  const ap = await apoderadoAdmin(idParam(req));
+  await query('DELETE FROM vinculos_familia WHERE apoderado_id = $1 AND estudiante_id = $2', [ap.id, idParam(req, 'estudianteId')]);
+  res.status(204).end();
+});
+
+router.post('/apoderados/:id/restablecer', async (req, res) => {
+  const ap = await apoderadoAdmin(idParam(req));
+  const password = generarPassword();
+  const { rows } = await query('UPDATE usuarios SET password_hash = $1, debe_cambiar_password = true WHERE id = $2 RETURNING dni, email', [
+    await hashPassword(password), ap.id,
+  ]);
+  res.json({ nombre: ap.nombre, dni: rows[0].dni, email: rows[0].email, password });
+});
+
+const importarApoderadosSchema = z.object({
+  filas: z
+    .array(
+      z.object({
+        codigoEstudiante: z.string().trim().min(1, 'Falta el código del estudiante').max(20),
+        dni: dniApoderado,
+        nombre: z.string().trim().min(3, 'Falta el nombre del apoderado').max(120),
+        parentesco: z.string().trim().max(30).optional().transform((v) => v || 'Apoderado'),
+        email: z.string().trim().toLowerCase().max(160).optional().transform((v) => v || null),
+        telefono: z.string().trim().max(20).optional().transform((v) => v || null),
+      }),
+    )
+    .min(1, 'El archivo no tiene filas')
+    .max(1500),
+});
+
+// POST /api/admin/apoderados/importar → desde Excel: crea a los apoderados que no existen (por DNI) y los vincula. Todo o nada.
+router.post('/apoderados/importar', async (req, res) => {
+  const { filas } = importarApoderadosSchema.parse(req.body);
+  const codigos = [...new Set(filas.map((f) => f.codigoEstudiante.toUpperCase()))];
+  const dnis = [...new Set(filas.map((f) => f.dni))];
+  const [{ rows: estudiantes }, { rows: existentes }] = await Promise.all([
+    query('SELECT id, upper(codigo) AS codigo FROM estudiantes WHERE upper(codigo) = ANY($1::text[])', [codigos]),
+    query("SELECT id, upper(dni) AS dni, rol FROM usuarios WHERE upper(dni) = ANY($1::text[])", [dnis]),
+  ]);
+  const estudianteDe = new Map(estudiantes.map((e) => [e.codigo, e.id]));
+  const usuarioDe = new Map(existentes.map((u) => [u.dni, u]));
+  const problemas = [];
+  filas.forEach((f, i) => {
+    if (!estudianteDe.has(f.codigoEstudiante.toUpperCase())) problemas.push({ fila: i + 1, mensaje: `No existe un estudiante con el código ${f.codigoEstudiante}` });
+    const u = usuarioDe.get(f.dni);
+    if (u && u.rol !== 'APODERADO') problemas.push({ fila: i + 1, mensaje: `El DNI ${f.dni} ya es de una cuenta que no es de apoderado` });
+    if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) problemas.push({ fila: i + 1, mensaje: 'Correo inválido' });
+  });
+  if (problemas.length) throw new HttpError(400, 'Hay filas con problemas: corrígelas y vuelve a importar', problemas);
+
+  const resultado = await transaccion(async (client) => {
+    const nuevos = [];
+    const idPorDni = new Map([...usuarioDe].map(([dni, u]) => [dni, u.id]));
+    let vinculados = 0;
+    for (const f of filas) {
+      let id = idPorDni.get(f.dni);
+      if (!id) {
+        const password = generarPassword();
+        const { rows } = await client.query(
+          `INSERT INTO usuarios (nombre, email, dni, telefono, password_hash, rol, debe_cambiar_password)
+           VALUES ($1, $2, $3, $4, $5, 'APODERADO', true) RETURNING id`,
+          [f.nombre, f.email, f.dni, f.telefono, await hashPassword(password)],
+        );
+        id = rows[0].id;
+        idPorDni.set(f.dni, id);
+        nuevos.push({ nombre: f.nombre, dni: f.dni, email: f.email, password });
+      }
+      const { rowCount } = await client.query(
+        `INSERT INTO vinculos_familia (apoderado_id, estudiante_id, parentesco) VALUES ($1, $2, $3)
+         ON CONFLICT (apoderado_id, estudiante_id) DO NOTHING`,
+        [id, estudianteDe.get(f.codigoEstudiante.toUpperCase()), f.parentesco],
+      );
+      vinculados += rowCount;
+    }
+    return { nuevos, vinculados };
+  });
+  req.log.info({ nuevos: resultado.nuevos.length, vinculados: resultado.vinculados }, 'Apoderados importados');
+  res.status(201).json(resultado);
+});
+
 export default router;

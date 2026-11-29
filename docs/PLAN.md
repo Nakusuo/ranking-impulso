@@ -258,7 +258,7 @@ Objetivo: que un colegio lo use todo el año con notas 100 % digitales, que los 
 |---|---|---|
 | 1. Configuración del colegio y del año | HU-02 configurar colegio, año, bimestres o trimestres y cursos; HU-03 aulas y tutores; HU-04 profesores por curso; HU-05 importar estudiantes desde Excel; HU-06 cerrar el año y pasar de grado | Programada |
 | 2. Notas y asistencia digitales | HU-07 tipos de evaluación con peso; HU-08 registro rápido tipo Excel; HU-09 asistencia diaria; HU-10 libreta del bimestre (AD/A/B/C); HU-11 cierre del bimestre con correcciones autorizadas; HU-12 exportar para el SIAGIE | Programada |
-| 3. Portal de padres | HU-14 ver notas, asistencia y avance de su hijo; HU-16 impulsos y cómo ayudar en casa; HU-17 libreta en PDF; HU-18 mensajes del tutor; HU-19 vincular apoderados | Pendiente |
+| 3. Portal de padres | HU-14 ver notas, asistencia y avance de su hijo; HU-16 impulsos y cómo ayudar en casa; HU-17 libreta en PDF; HU-18 mensajes del tutor; HU-19 vincular apoderados | Programada |
 | 4. Panel de dirección y vista del docente | HU-20 panel del colegio; HU-21 comparar aulas, grados y cursos; HU-22 notas atrasadas por docente; HU-23 subdirección por nivel; HU-25 auditoría de cambios de notas; HU-26 a HU-29 el docente ve sus aulas, la ficha del estudiante, quién va mal y deja observaciones | Pendiente |
 | 5. Automatizaciones | HU-30 alertas tempranas; HU-31 cierre mensual automático; HU-32 pendientes en el inicio; HU-33 mentoría con seguimiento; HU-34 recuperar contraseña y cambio en el primer ingreso | Pendiente |
 
@@ -274,3 +274,10 @@ Decisiones de la Parte 2:
 - El registro tipo Excel guarda cada celda al salir de ella. Los bimestres cerrados solo cambian con una corrección que aprueba la dirección; todo pedido queda registrado (es la base de la auditoría de la HU-25).
 - La asistencia diaria es por aula. Reemplaza el porcentaje que escribe el tutor cuando el estudiante tiene al menos 5 días registrados en el mes, para que un mes recién empezado no se deforme.
 - La libreta redondea al entero y usa la escala AD, A, B, C del Currículo Nacional. El Excel es una ayuda para pasar las notas al SIAGIE, no el formato oficial de importación.
+
+Decisiones de la Parte 3:
+
+- Los apoderados son usuarios con rol `APODERADO` y entran con su DNI (el correo es opcional). Un apoderado puede tener varios hijos y un estudiante varios apoderados (`vinculos_familia`).
+- La familia ve lo mismo que el estudiante (mismo servicio `services/portal.js`), sin nombres de otros estudiantes, más la asistencia y consejos para casa.
+- La libreta en PDF usa la impresión del navegador ("Guardar como PDF") con estilos de impresión: no suma librerías y sirve igual para imprimirla en papel.
+- Los mensajes van del colegio a las familias, con aviso de leído. Las respuestas de la familia quedan fuera por ahora.

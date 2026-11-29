@@ -22,6 +22,7 @@ Cuentas de prueba (contraseña `Impulso2026`):
 | `estudiante.secundaria@impulso.edu.pe` | Estudiante | Fernanda, 3.° B, en Zona Impulso y mejorando |
 | `estudiante.primaria@impulso.edu.pe` | Estudiante | 5.° A, Zona Destacada (en primaria no ve su número de puesto) |
 | `director@impulso.edu.pe` | Directora | Las 13 aulas del colegio |
+| DNI `40000261` (o `familia@impulso.edu.pe`) | Familia | Padre de Fernanda (3.° B) y de Alessandro (5.° A) |
 
 ![Ranking de un aula con la distribución por zonas y la evolución mensual](docs/capturas/03-ranking.png)
 
@@ -42,6 +43,7 @@ flowchart LR
 | **Profesor de curso** | Registrar las notas de cada curso que dicta en un registro tipo hoja de cálculo (pruebas, tareas, exposiciones y exámenes, cada tipo con su peso), pasar la asistencia diaria y pedir la corrección de una nota de un bimestre cerrado |
 | **Tutor de aula** | Es un docente con un aula a cargo. Ver las notas de su aula, registrar hábitos y convivencia, ver el ranking, aprobar o descartar beneficios, asignar impulsos (metas cortas), gestionar e importar estudiantes desde Excel |
 | **Estudiante** | Ver sus notas, su libreta del bimestre (AD, A, B, C), su asistencia, su promedio mes a mes, su zona, sus impulsos y los beneficios que ganó |
+| **Familia (apoderado)** | Entrar con su DNI y ver a cada hijo: su avance explicado en simple, notas, asistencia, metas, beneficios, consejos para casa, libreta en PDF y mensajes del tutor |
 | **Dirección** | Todo lo del tutor en todas las aulas, consultar años anteriores, y administrar el colegio: datos, año escolar con bimestres o trimestres, cursos, aulas con su tutor y sus profesores, cuentas del personal y el cambio de año (quién pasa de grado) |
 
 Cada colegio usa su propia instalación. Cada año escolar tiene sus aulas y sus matrículas, así el historial de años anteriores se conserva y queda en solo lectura cuando el año cierra.

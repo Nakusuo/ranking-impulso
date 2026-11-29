@@ -37,6 +37,8 @@ export function manejadorErrores(err, req, res, next) {
       tipos_evaluacion_nombre_key: 'Ya existe un tipo de evaluación con ese nombre',
       registros_mensuales_estudiante_id_periodo_id_key: 'Este estudiante ya tiene un registro en ese mes',
       usuarios_email_key: 'Ya existe un usuario con ese correo',
+      usuarios_dni_key: 'Ya existe una cuenta con ese DNI: búscala y vincúlale el hijo',
+      vinculos_familia_pkey: 'Ese estudiante ya está vinculado a este apoderado',
     };
     return res.status(409).json({ error: mensajes[err.constraint] || 'Ya existe un registro con esos datos' });
   }

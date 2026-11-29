@@ -115,3 +115,22 @@ input[type='number'] {
   transform-origin: bottom;
   animation: subir-escalon 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* Impresión y "Guardar como PDF": solo el contenido, sin menú ni sombras */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+  .tarjeta {
+    box-shadow: none;
+    border: 1px solid var(--borde);
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

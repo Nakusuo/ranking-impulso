@@ -41,7 +41,7 @@ export const requiereRol =
  */
 export async function datosSesion(usuarioId) {
   const { rows } = await query(
-    `SELECT u.id, u.nombre, u.email, u.rol, u.activo, u.debe_cambiar_password AS "debeCambiarPassword",
+    `SELECT u.id, u.nombre, u.email, u.dni, u.rol, u.activo, u.debe_cambiar_password AS "debeCambiarPassword",
             EXISTS (SELECT 1 FROM aulas a JOIN anios_escolares an ON an.id = a.anio_id
                      WHERE a.tutor_id = u.id AND an.estado = 'ACTIVO') AS "esTutor",
             EXISTS (SELECT 1 FROM asignaciones asg JOIN aulas a ON a.id = asg.aula_id

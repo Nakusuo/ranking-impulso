@@ -2,14 +2,14 @@
 -- Se borra y se vuelve a crear todo cada vez que se ejecuta `npm run db:setup`.
 -- Cada colegio tiene su propia instalación (su propia base de datos).
 
-DROP TABLE IF EXISTS correcciones, asistencias, tipos_evaluacion, metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
+DROP TABLE IF EXISTS mensajes_leidos, mensajes, vinculos_familia, correcciones, asistencias, tipos_evaluacion, metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
   notas, registros_mensuales, periodos, tramos, cursos, matriculas, estudiantes, aulas, anios_escolares,
   colegio, usuarios CASCADE;
 DROP TYPE IF EXISTS rol_usuario, nivel_educativo, estado_decision, estado_meta, tipo_beneficio,
   estado_anio, tipo_tramo, estado_estudiante, resultado_anio, estado_asistencia, estado_correccion;
 
 -- El tutor es un DOCENTE con un aula a su cargo (aulas.tutor_id): no es un rol aparte.
-CREATE TYPE rol_usuario AS ENUM ('DIRECTOR', 'DOCENTE', 'ESTUDIANTE');
+CREATE TYPE rol_usuario AS ENUM ('DIRECTOR', 'DOCENTE', 'ESTUDIANTE', 'APODERADO');
 CREATE TYPE nivel_educativo AS ENUM ('PRIMARIA', 'SECUNDARIA');
 CREATE TYPE estado_decision AS ENUM ('APROBADO', 'DESCARTADO');
 CREATE TYPE estado_meta AS ENUM ('EN_CURSO', 'LOGRADA', 'NO_LOGRADA');
@@ -40,12 +40,15 @@ CREATE TABLE colegio (
 CREATE TABLE usuarios (
   id                    SERIAL PRIMARY KEY,
   nombre                VARCHAR(120) NOT NULL,
-  email                 VARCHAR(160) NOT NULL UNIQUE,
+  email                 VARCHAR(160) UNIQUE,                    -- los apoderados pueden no tener correo
+  dni                   VARCHAR(12)  UNIQUE,                    -- para entrar con el DNI (apoderados)
+  telefono              VARCHAR(20),
   password_hash         VARCHAR(100) NOT NULL,
   rol                   rol_usuario  NOT NULL,
   activo                BOOLEAN      NOT NULL DEFAULT true,   -- inactivo: no puede entrar
   debe_cambiar_password BOOLEAN      NOT NULL DEFAULT false,  -- contraseña temporal
-  creado_en             TIMESTAMPTZ  NOT NULL DEFAULT now()
+  creado_en             TIMESTAMPTZ  NOT NULL DEFAULT now(),
+  CHECK (email IS NOT NULL OR dni IS NOT NULL)
 );
 
 /* ---------- Año escolar ---------- */
@@ -221,6 +224,34 @@ CREATE TABLE registros_mensuales (
   UNIQUE (estudiante_id, periodo_id)          -- un registro por estudiante y mes
 );
 
+/* ---------- Familias: apoderados y mensajes del tutor ---------- */
+
+-- Qué apoderado (usuario con rol APODERADO) ve a qué estudiante
+CREATE TABLE vinculos_familia (
+  apoderado_id  INTEGER     NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  estudiante_id INTEGER     NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  parentesco    VARCHAR(30) NOT NULL DEFAULT 'Apoderado',
+  PRIMARY KEY (apoderado_id, estudiante_id)
+);
+
+-- Mensajes del tutor (o la dirección) a la familia de un estudiante o a todas las familias del aula
+CREATE TABLE mensajes (
+  id            SERIAL PRIMARY KEY,
+  aula_id       INTEGER      NOT NULL REFERENCES aulas(id) ON DELETE CASCADE,
+  estudiante_id INTEGER      REFERENCES estudiantes(id) ON DELETE CASCADE,  -- null: para toda el aula
+  autor_id      INTEGER      REFERENCES usuarios(id),
+  asunto        VARCHAR(120) NOT NULL,
+  cuerpo        TEXT         NOT NULL CHECK (length(cuerpo) <= 2000),
+  creado_en     TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE mensajes_leidos (
+  mensaje_id INTEGER     NOT NULL REFERENCES mensajes(id) ON DELETE CASCADE,
+  usuario_id INTEGER     NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  leido_en   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (mensaje_id, usuario_id)
+);
+
 /* ---------- Beneficios e impulsos ---------- */
 
 -- Catálogo: qué beneficios existen (las reglas que los proponen están en services/beneficios.js)
@@ -264,6 +295,8 @@ CREATE INDEX idx_pruebas_aula_periodo ON pruebas(aula_id, periodo_id);
 CREATE INDEX idx_pruebas_aula_curso ON pruebas(aula_id, curso_id);
 CREATE INDEX idx_asistencias_aula_fecha ON asistencias(aula_id, fecha);
 CREATE INDEX idx_correcciones_estado ON correcciones(estado);
+CREATE INDEX idx_vinculos_estudiante ON vinculos_familia(estudiante_id);
+CREATE INDEX idx_mensajes_aula ON mensajes(aula_id, creado_en DESC);
 CREATE INDEX idx_notas_prueba_estudiante ON notas_prueba(estudiante_id);
 CREATE INDEX idx_asignaciones_docente ON asignaciones(docente_id);
 CREATE INDEX idx_metas_estudiante ON metas(estudiante_id);

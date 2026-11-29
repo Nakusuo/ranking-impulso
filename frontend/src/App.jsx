@@ -9,6 +9,7 @@ import {
   IconoAsistencia,
   IconoInicio,
   IconoLibreta,
+  IconoMensaje,
   IconoMenu,
   IconoNotas,
   IconoSalir,
@@ -28,6 +29,11 @@ import Asistencia from './pages/Asistencia.jsx';
 import Libreta from './pages/Libreta.jsx';
 import MiLibreta from './pages/estudiante/MiLibreta.jsx';
 import Correcciones from './pages/admin/Correcciones.jsx';
+import AdminFamilias from './pages/admin/Familias.jsx';
+import Familias from './pages/Familias.jsx';
+import InicioFamilia from './pages/familia/InicioFamilia.jsx';
+import Hijo, { LibretaHijo } from './pages/familia/Hijo.jsx';
+import MensajesFamilia from './pages/familia/Mensajes.jsx';
 import MiAvance from './pages/estudiante/MiAvance.jsx';
 import MisNotas from './pages/estudiante/MisNotas.jsx';
 import MisBeneficios from './pages/estudiante/MisBeneficios.jsx';
@@ -98,7 +104,16 @@ function MenuLateral({ alNavegar }) {
       </Link>
 
       <div className="space-y-1">
-        {rol === 'ESTUDIANTE' ? (
+        {rol === 'APODERADO' ? (
+          <>
+            <Enlace to="/" Icono={IconoInicio} end>
+              Mis hijos
+            </Enlace>
+            <Enlace to="/mensajes" Icono={IconoMensaje}>
+              Mensajes
+            </Enlace>
+          </>
+        ) : rol === 'ESTUDIANTE' ? (
           <>
             <Enlace to="/" Icono={IconoInicio} end>
               Mi avance
@@ -169,9 +184,9 @@ function Marco() {
   useEffect(() => setMenuAbierto(false), [location.pathname]);
 
   return (
-    <div className="min-h-dvh lg:pl-72">
+    <div className="min-h-dvh lg:pl-72 print:pl-0">
       {/* Menú fijo en escritorio */}
-      <aside className="fixed inset-y-4 left-4 hidden w-64 overflow-y-auto rounded-3xl bg-superficie p-5 shadow-tarjeta lg:block">
+      <aside className="fixed inset-y-4 left-4 hidden w-64 overflow-y-auto rounded-3xl bg-superficie p-5 shadow-tarjeta lg:block print:hidden">
         <MenuLateral />
       </aside>
 
@@ -193,7 +208,7 @@ function Marco() {
       )}
 
       <div className="mx-auto max-w-6xl px-4 pb-10 lg:px-6">
-        <header className="flex items-center justify-between gap-4 py-4 lg:py-6">
+        <header className="flex items-center justify-between gap-4 py-4 lg:py-6 print:hidden">
           <div className="flex items-center gap-2">
             <button
               onClick={() => setMenuAbierto(true)}
@@ -226,6 +241,7 @@ function Marco() {
 function InicioPorRol() {
   const { usuario } = useAuth();
   if (usuario.rol === 'ESTUDIANTE') return <MiAvance />;
+  if (usuario.rol === 'APODERADO') return <InicioFamilia />;
   if (usuario.rol === 'DOCENTE' && !usuario.esTutor) return <MisCursos />;
   return <Inicio />;
 }
@@ -257,6 +273,9 @@ export default function App() {
         <Route path="cursos/:aulaId/:cursoId" element={<SoloRoles roles={PROFESORES}><RegistroNotas /></SoloRoles>} />
         <Route path="asistencia" element={<SoloRoles roles={PROFESORES}><Asistencia /></SoloRoles>} />
         <Route path="mi-libreta" element={<SoloRoles roles={['ESTUDIANTE']}><MiLibreta /></SoloRoles>} />
+        <Route path="familia/:id" element={<SoloRoles roles={['APODERADO']}><Hijo /></SoloRoles>} />
+        <Route path="familia/:id/libreta" element={<SoloRoles roles={['APODERADO']}><LibretaHijo /></SoloRoles>} />
+        <Route path="mensajes" element={<SoloRoles roles={['APODERADO']}><MensajesFamilia /></SoloRoles>} />
         <Route path="mis-notas" element={<SoloRoles roles={['ESTUDIANTE']}><MisNotas /></SoloRoles>} />
         <Route path="mis-beneficios" element={<SoloRoles roles={['ESTUDIANTE']}><MisBeneficios /></SoloRoles>} />
         <Route path="aulas/:aulaId" element={<SoloRoles roles={GESTION}><AulaLayout /></SoloRoles>}>
@@ -267,11 +286,13 @@ export default function App() {
           <Route path="registro" element={<Registros />} />
           <Route path="beneficios" element={<Beneficios />} />
           <Route path="estudiantes" element={<Estudiantes />} />
+          <Route path="familias" element={<Familias />} />
         </Route>
         <Route path="admin/colegio" element={<SoloRoles roles={DIRECCION}><AdminColegio /></SoloRoles>} />
         <Route path="admin/cursos" element={<SoloRoles roles={DIRECCION}><AdminCursos /></SoloRoles>} />
         <Route path="admin/aulas" element={<SoloRoles roles={DIRECCION}><AdminAulas /></SoloRoles>} />
         <Route path="admin/personal" element={<SoloRoles roles={DIRECCION}><AdminPersonal /></SoloRoles>} />
+        <Route path="admin/familias" element={<SoloRoles roles={DIRECCION}><AdminFamilias /></SoloRoles>} />
         <Route path="admin/correcciones" element={<SoloRoles roles={DIRECCION}><Correcciones /></SoloRoles>} />
         <Route path="admin/cambio-de-anio" element={<SoloRoles roles={DIRECCION}><CambioAnio /></SoloRoles>} />
       </Route>

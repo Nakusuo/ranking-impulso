@@ -77,19 +77,67 @@ export function filasAEstudiantes(filas) {
   return { estudiantes, faltan: [] };
 }
 
-/** Lee un archivo .xlsx o .csv elegido por el usuario. */
-export async function leerArchivoEstudiantes(archivo) {
+/** Filas (arreglos de celdas) de un archivo .xlsx o .csv elegido por el usuario. */
+export async function leerFilas(archivo) {
   const nombre = archivo.name.toLowerCase();
-  let filas;
-  if (nombre.endsWith('.csv') || nombre.endsWith('.txt')) {
-    filas = leerCsv(await archivo.text());
-  } else if (nombre.endsWith('.xlsx')) {
+  if (nombre.endsWith('.csv') || nombre.endsWith('.txt')) return leerCsv(await archivo.text());
+  if (nombre.endsWith('.xlsx')) {
     const { readSheet } = await import('read-excel-file/browser'); // se carga solo cuando hace falta
-    filas = await readSheet(archivo);
-  } else {
-    throw new Error('Usa un archivo de Excel (.xlsx) o CSV (.csv). Si tienes un .xls antiguo, guárdalo como .xlsx.');
+    return readSheet(archivo);
   }
-  return filasAEstudiantes(filas);
+  throw new Error('Usa un archivo de Excel (.xlsx) o CSV (.csv). Si tienes un .xls antiguo, guárdalo como .xlsx.');
+}
+
+/** Lee un archivo .xlsx o .csv con la lista de estudiantes. */
+export async function leerArchivoEstudiantes(archivo) {
+  return filasAEstudiantes(await leerFilas(archivo));
+}
+
+const COLUMNAS_APODERADO = {
+  codigoEstudiante: ['codigodelestudiante', 'codigoestudiante', 'codigo', 'codigodelalumno'],
+  dni: ['dnidelapoderado', 'dniapoderado', 'dni', 'documentodelapoderado'],
+  nombre: ['nombredelapoderado', 'apoderado', 'nombreapoderado', 'nombrecompleto', 'nombre', 'apellidosynombres'],
+  parentesco: ['parentesco', 'relacion'],
+  email: ['correo', 'correodelapoderado', 'email'],
+  telefono: ['telefono', 'celular', 'telefonodelapoderado'],
+};
+
+/**
+ * Filas de la hoja → vínculos { codigoEstudiante, dni, nombre, parentesco, email, telefono }.
+ * Devuelve { filas, faltan } con las columnas obligatorias que no se encontraron.
+ */
+export function filasAApoderados(filas) {
+  const buscar = (h, campo) => h.findIndex((x) => COLUMNAS_APODERADO[campo].includes(x));
+  const inicio = filas.slice(0, 15).findIndex((f) => {
+    const h = f.map(normalizar);
+    return buscar(h, 'codigoEstudiante') >= 0 && buscar(h, 'dni') >= 0;
+  });
+  if (inicio < 0) return { filas: [], faltan: ['código del estudiante', 'DNI del apoderado', 'nombre del apoderado'] };
+  const h = filas[inicio].map(normalizar);
+  const col = Object.fromEntries(Object.keys(COLUMNAS_APODERADO).map((k) => [k, buscar(h, k)]));
+  if (col.nombre < 0) return { filas: [], faltan: ['nombre del apoderado'] };
+  const celda = (f, i) => (i >= 0 ? String(f[i] ?? '').trim().replace(/\s+/g, ' ') : '');
+  const lista = filas
+    .slice(inicio + 1)
+    .map((f) => ({
+      codigoEstudiante: celda(f, col.codigoEstudiante),
+      dni: celda(f, col.dni).replace(/^(\d{1,7})$/, (d) => d.padStart(8, '0')),
+      nombre: celda(f, col.nombre),
+      parentesco: celda(f, col.parentesco),
+      email: celda(f, col.email),
+      telefono: celda(f, col.telefono),
+    }))
+    .filter((x) => x.codigoEstudiante || x.dni || x.nombre);
+  return { filas: lista, faltan: [] };
+}
+
+export function problemasDeApoderado(x) {
+  const p = [];
+  if (!x.codigoEstudiante) p.push('código del estudiante');
+  if (!/^[0-9A-Za-z]{8,12}$/.test(x.dni)) p.push('DNI de 8 dígitos');
+  if (x.nombre.length < 3) p.push('nombre del apoderado');
+  if (x.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.email)) p.push('correo');
+  return p;
 }
 
 /** Revisa cada fila antes de enviarla, con las mismas reglas que la API. */

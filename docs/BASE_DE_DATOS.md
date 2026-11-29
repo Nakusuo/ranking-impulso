@@ -23,6 +23,10 @@ erDiagram
     tipos_evaluacion ||--o{ pruebas : "tipo y peso"
     pruebas ||--o{ correcciones : "pedidos de cambio"
     estudiantes ||--o{ asistencias : "una por día"
+    usuarios ||--o{ vinculos_familia : "apoderado de"
+    estudiantes ||--o{ vinculos_familia : "tiene apoderados"
+    aulas ||--o{ mensajes : "a sus familias"
+    mensajes ||--o{ mensajes_leidos : "leído por"
     periodos ||--o{ pruebas : "agrupa"
     pruebas ||--o{ notas_prueba : "tiene"
     estudiantes ||--o{ notas_prueba : "obtiene"
@@ -35,9 +39,11 @@ erDiagram
     usuarios {
         int id PK
         varchar nombre
-        varchar email UK
+        varchar email UK "puede ser null si tiene DNI"
         varchar password_hash "bcrypt"
-        enum rol "DIRECTOR, DOCENTE, ESTUDIANTE"
+        enum rol "DIRECTOR, DOCENTE, ESTUDIANTE, APODERADO"
+        varchar dni UK "para entrar con DNI"
+        varchar telefono
         boolean activo
         boolean debe_cambiar_password
     }
@@ -134,6 +140,24 @@ erDiagram
         enum estado "PRESENTE, TARDE, FALTA, JUSTIFICADA"
         int registrado_por FK
     }
+    vinculos_familia {
+        int apoderado_id PK
+        int estudiante_id PK
+        varchar parentesco
+    }
+    mensajes {
+        int id PK
+        int aula_id FK
+        int estudiante_id FK "null: toda el aula"
+        int autor_id FK
+        varchar asunto
+        text cuerpo
+    }
+    mensajes_leidos {
+        int mensaje_id PK
+        int usuario_id PK
+        timestamptz leido_en
+    }
     notas_prueba {
         int prueba_id PK
         int estudiante_id PK
@@ -183,6 +207,8 @@ erDiagram
 | `tipos_evaluacion` | La dirección: los tipos y su peso |
 | `asistencias` | El tutor o un profesor del aula, cada día |
 | `correcciones` | El profesor las pide; la dirección las aprueba o rechaza |
+| `vinculos_familia` | La dirección, al registrar o importar apoderados |
+| `mensajes` | El tutor o la dirección; `mensajes_leidos` se llena cuando la familia lo abre |
 | `registros_mensuales` | El tutor, una vez al mes (hábitos y convivencia) |
 | `decisiones_beneficio` | El tutor, al aprobar o descartar una propuesta |
 | `metas` | El tutor, al asignar impulsos |
@@ -226,7 +252,6 @@ El **promedio del mes** y la **libreta del bimestre** (de las evaluaciones), la 
 
 | Tabla | Para qué |
 |---|---|
-| `familias` | Padres o apoderados y su relación con estudiantes (Parte 3) |
 | `mentorias`, `sesiones_mentoria` | Mentor del Top 5 asignado a un compañero y sus sesiones semanales |
 | `revisiones_plan` | Revisión cada 2 semanas del plan de apoyo |
 | `alertas` | Avisos tempranos a tutores |

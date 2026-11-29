@@ -58,7 +58,8 @@ Tener un token válido no basta. Hay dos controles más:
 | `/aulas`, `/estudiantes`, `/registros`, `/beneficios`, `/metas` | `DOCENTE` (solo si es tutor del aula), `DIRECTOR` |
 | `/mis-cursos`, `/pruebas` | `DOCENTE`, `DIRECTOR` |
 | `/admin/*` | `DIRECTOR` |
-| `/mi-avance` | `ESTUDIANTE` |
+| `/mi-avance`, `/mi-libreta` | `ESTUDIANTE` |
+| `/familia/*` | `APODERADO` |
 
 **2. Por dato**, dentro de cada ruta:
 
@@ -67,6 +68,7 @@ Tener un token válido no basta. Hay dos controles más:
 | `DOCENTE` tutor | Un docente con un aula a cargo (`aulas.tutor_id`): ver y modificar su aula, y ver sin editar las pruebas de su aula |
 | `DOCENTE` | Registrar y corregir pruebas de los cursos que tiene asignados (`asignaciones`) |
 | `ESTUDIANTE` | Ver solo sus propios datos (`estudiantes.usuario_id`), y en primaria sin su número de puesto |
+| `APODERADO` | Ver solo a sus hijos (`vinculos_familia`) y los mensajes para ellos; nunca el ranking del aula ni nombres de otros estudiantes |
 | `DIRECTOR` | Todo |
 
 Ejemplos de lo que la API bloquea:
@@ -80,6 +82,7 @@ Ejemplos de lo que la API bloquea:
 | Alguien cambia una nota de un año ya cerrado | 409 "El año escolar está cerrado" |
 | Entra una cuenta desactivada (docente que se fue, estudiante retirado) | 403 "Tu cuenta está desactivada" |
 | Un estudiante pide `/api/aulas` | 403 "Tu rol no tiene acceso a esta sección" |
+| Un apoderado pide el avance de un estudiante que no es su hijo | 403 "Solo puedes ver a tus hijos" |
 | Un profesor pone notas a un alumno de otra aula | 400 "Hay estudiantes que no pertenecen al aula" |
 
 En el front, cada pantalla también está limitada por rol (`SoloRoles` en [`App.jsx`](../frontend/src/App.jsx)): si un estudiante escribe `/aulas/11/ranking` en la barra, vuelve a su inicio. Esto es solo comodidad: la protección real es la de la API.

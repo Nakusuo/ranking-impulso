@@ -15,6 +15,7 @@ import beneficiosRoutes from './routes/beneficios.js';
 import estudianteRoutes from './routes/estudiante.js';
 import adminRoutes from './routes/admin.js';
 import asistenciaRoutes from './routes/asistencia.js';
+import familiaRoutes from './routes/familia.js';
 import { anioDeConsulta, periodosDelAnio } from './services/anio.js';
 import { idSchema } from './validacion.js';
 
@@ -63,6 +64,7 @@ const personal = requiereRol('DOCENTE', 'DIRECTOR');
 app.use(['/api/aulas', '/api/estudiantes', '/api/registros', '/api/beneficios', '/api/metas'], personal);
 app.use(['/api/mis-cursos', '/api/pruebas', '/api/registro-notas', '/api/tipos-evaluacion', '/api/correcciones', '/api/asistencia'], personal);
 app.use(['/api/mi-avance', '/api/mi-libreta'], requiereRol('ESTUDIANTE'));
+app.use('/api/familia', requiereRol('APODERADO'));
 app.use('/api/admin', requiereRol('DIRECTOR'));
 
 app.use('/api/admin', adminRoutes); // datos del colegio, año escolar, cursos, aulas y personal
@@ -73,6 +75,7 @@ app.use('/api', beneficiosRoutes); // /aulas/:id/beneficios, /beneficios/decisio
 app.use('/api', pruebasRoutes); // /mis-cursos, /pruebas, /registro-notas, /correcciones
 app.use('/api', asistenciaRoutes); // /asistencia
 app.use('/api', estudianteRoutes); // /mi-avance, /mi-libreta
+app.use('/api', familiaRoutes); // /familia (apoderados)
 
 // GET /api/cursos?nivel=PRIMARIA|SECUNDARIA
 app.get('/api/cursos', async (req, res) => {

@@ -8,7 +8,7 @@ import { descargarCsv } from './archivos.js';
  */
 export default function Credenciales({ cuentas, nombreArchivo = 'accesos.csv', alCerrar }) {
   const descargar = () =>
-    descargarCsv(nombreArchivo, [['Nombre', 'Correo', 'Contraseña temporal'], ...cuentas.map((c) => [c.nombre, c.email, c.password])]);
+    descargarCsv(nombreArchivo, [['Nombre', 'Usuario', 'Contraseña temporal'], ...cuentas.map((c) => [c.nombre, c.email, c.password])]);
 
   return (
     <div className="space-y-4">
@@ -21,7 +21,7 @@ export default function Credenciales({ cuentas, nombreArchivo = 'accesos.csv', a
           <thead className="sticky top-0 bg-superficie text-left text-xs text-texto-suave">
             <tr className="border-b border-borde">
               <th scope="col" className="px-3 py-2 font-semibold">Nombre</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Correo</th>
+              <th scope="col" className="px-3 py-2 font-semibold">Usuario</th>
               <th scope="col" className="px-3 py-2 font-semibold">Contraseña</th>
             </tr>
           </thead>

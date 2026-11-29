@@ -1,13 +1,22 @@
 import { useSearchParams } from 'react-router';
-import { CajaError, Cargando, Filtros, nombreNivel, uno, useApi } from '../../components/ui.jsx';
+import { Boton, CajaError, Cargando, Filtros, nombreNivel, uno, useApi } from '../../components/ui.jsx';
 import { claseLiteral, mesesTramo, nombreTramo } from '../../components/calificacion.js';
+import { IconoImprimir } from '../../components/Iconos.jsx';
 
 export default function MiLibreta() {
+  return <VistaLibreta ruta="/mi-libreta" titulo="Mi libreta" />;
+}
+
+/**
+ * Libreta de un estudiante en un bimestre. La usan el estudiante (/mi-libreta) y su familia.
+ * "Descargar PDF" abre la ventana de impresión del navegador: ahí se elige "Guardar como PDF".
+ */
+export function VistaLibreta({ ruta, titulo, antes = null, paraFamilia = false }) {
   const [params, setParams] = useSearchParams();
   const tramoElegido = params.get('tramo');
-  const { datos, error, cargando, recargar } = useApi(`/mi-libreta${tramoElegido ? `?tramo=${tramoElegido}` : ''}`);
+  const { datos, error, cargando, recargar } = useApi(`${ruta}${tramoElegido ? `?tramo=${tramoElegido}` : ''}`);
 
-  if (cargando && !datos) return <Cargando texto="Cargando tu libreta" />;
+  if (cargando && !datos) return <Cargando texto="Cargando la libreta" />;
   if (error) return <CajaError error={error} alReintentar={recargar} />;
 
   const { estudiante, aula, tramos, tramo, escala, cursos, asistencia } = datos;
@@ -15,29 +24,38 @@ export default function MiLibreta() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-sm font-semibold text-acento">
-          Aula {aula.nombre}, {nombreNivel(aula.nivel).toLowerCase()}
-        </p>
-        <h1 className="text-3xl font-bold">Mi libreta</h1>
-        <p className="mt-1 text-sm text-texto-suave">
-          {estudiante.nombres} {estudiante.apellidos}. Tutor(a): {aula.tutor ?? 'por asignar'}.
-        </p>
+      {antes}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold text-acento">
+            Aula {aula.nombre}, {nombreNivel(aula.nivel).toLowerCase()}
+          </p>
+          <h1 className="text-3xl font-bold">{titulo}</h1>
+          <p className="mt-1 text-sm text-texto-suave">
+            {estudiante.nombres} {estudiante.apellidos}, código {estudiante.codigo}. Tutor(a): {aula.tutor ?? 'por asignar'}.
+          </p>
+        </div>
+        <Boton onClick={() => window.print()} className="print:hidden">
+          <IconoImprimir />
+          Descargar PDF
+        </Boton>
       </div>
 
+      <div className="print:hidden">
       <Filtros
         etiqueta="Bimestre o trimestre"
         valor={tramo.numero}
         alCambiar={(n) => setParams({ tramo: String(n) }, { replace: true })}
         opciones={tramos.map((t) => ({ valor: t.numero, texto: nombreTramo(t) }))}
       />
+      </div>
 
       <p className="text-sm text-texto-suave">
         {nombreTramo(tramo)}, de {mesesTramo(tramo)}.{' '}
-        {tramo.cerrado ? 'Ya cerró: estas son tus notas finales.' : 'Todavía está en curso: tus notas pueden cambiar.'}
+        {tramo.cerrado ? `Ya cerró: estas son ${paraFamilia ? 'sus' : 'tus'} notas finales.` : `Todavía está en curso: ${paraFamilia ? 'sus' : 'tus'} notas pueden cambiar.`}
       </p>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] print:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section className="tarjeta overflow-hidden">
           <table className="w-full text-sm">
             <caption className="sr-only">Calificativo de cada curso en el {nombreTramo(tramo).toLowerCase()}</caption>
@@ -85,13 +103,13 @@ export default function MiLibreta() {
             </dl>
             {conNota.length > 0 && (
               <p className="mt-4 text-xs text-texto-suave">
-                Tienes {conNota.filter((c) => c.literal === 'AD' || c.literal === 'A').length} de {conNota.length} cursos con A o AD.
+                {paraFamilia ? 'Tiene' : 'Tienes'} {conNota.filter((c) => c.literal === 'AD' || c.literal === 'A').length} de {conNota.length} cursos con A o AD.
               </p>
             )}
           </section>
 
           <section className="tarjeta p-6">
-            <h2 className="font-bold">Mi asistencia del {nombreTramo(tramo).toLowerCase()}</h2>
+            <h2 className="font-bold">{paraFamilia ? 'Asistencia' : 'Mi asistencia'} del {nombreTramo(tramo).toLowerCase()}</h2>
             {asistencia ? (
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 {[

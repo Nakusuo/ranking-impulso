@@ -7,6 +7,8 @@ import { SQL_PROMEDIOS_EVALUADOS, cargarDatos, rankingDelMes } from '../services
 import { anioDeConsulta, obtenerPeriodo as leerPeriodo, periodoActual } from '../services/anio.js';
 import { elegirTramo, libretaDelAula } from '../services/libreta.js';
 import { DIAS_MINIMOS_ASISTENCIA } from '../services/calificacion.js';
+import { exigirAnioAbierto } from '../services/anio.js';
+import { z } from 'zod';
 
 // Rutas del tutor de aula y de la dirección
 const router = Router();
@@ -124,6 +126,66 @@ router.get('/:id/libreta', async (req, res) => {
     tramo: { numero: tramo.numero, mesInicio: tramo.mesInicio, mesFin: tramo.mesFin, cerrado: tramo.cerrado, tipo: tramo.tipo },
     ...(await libretaDelAula(aula, tramo)),
   });
+});
+
+// GET /api/aulas/:id/familias → cada estudiante con sus apoderados (para el tutor)
+router.get('/:id/familias', async (req, res) => {
+  const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
+  const { rows } = await query(
+    `SELECT e.id, e.nombres, e.apellidos,
+            coalesce(json_agg(json_build_object('nombre', u.nombre, 'parentesco', v.parentesco, 'telefono', u.telefono,
+                                                'email', u.email, 'activo', u.activo) ORDER BY u.nombre)
+                     FILTER (WHERE u.id IS NOT NULL), '[]') AS apoderados
+       FROM estudiantes e
+       JOIN matriculas m ON m.estudiante_id = e.id
+       LEFT JOIN vinculos_familia v ON v.estudiante_id = e.id
+       LEFT JOIN usuarios u ON u.id = v.apoderado_id
+      WHERE m.aula_id = $1
+      GROUP BY e.id ORDER BY e.apellidos, e.nombres`,
+    [aula.id],
+  );
+  res.json(rows);
+});
+
+// GET /api/aulas/:id/mensajes → mensajes enviados a las familias del aula, con cuántos los leyeron
+router.get('/:id/mensajes', async (req, res) => {
+  const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
+  const { rows } = await query(
+    `SELECT ms.id, ms.asunto, ms.cuerpo, ms.creado_en AS "creadoEn", u.nombre AS autor,
+            ms.estudiante_id AS "estudianteId", e.nombres || ' ' || e.apellidos AS para,
+            (SELECT count(DISTINCT v.apoderado_id)::int FROM vinculos_familia v JOIN matriculas m ON m.estudiante_id = v.estudiante_id
+              WHERE m.aula_id = ms.aula_id AND (ms.estudiante_id IS NULL OR v.estudiante_id = ms.estudiante_id)) AS destinatarios,
+            (SELECT count(*)::int FROM mensajes_leidos l WHERE l.mensaje_id = ms.id) AS leidos
+       FROM mensajes ms
+       LEFT JOIN usuarios u ON u.id = ms.autor_id
+       LEFT JOIN estudiantes e ON e.id = ms.estudiante_id
+      WHERE ms.aula_id = $1 ORDER BY ms.creado_en DESC LIMIT 100`,
+    [aula.id],
+  );
+  res.json(rows);
+});
+
+const mensajeSchema = z.object({
+  estudianteId: idSchema.nullable(),
+  asunto: z.string().trim().min(3, 'Escribe el asunto').max(120),
+  cuerpo: z.string().trim().min(10, 'Escribe el mensaje (mínimo 10 caracteres)').max(2000, 'Máximo 2000 caracteres'),
+});
+
+// POST /api/aulas/:id/mensajes → a la familia de un estudiante (estudianteId) o a todas las del aula (null)
+router.post('/:id/mensajes', async (req, res) => {
+  const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
+  exigirAnioAbierto(aula.anio_estado);
+  const d = mensajeSchema.parse(req.body);
+  if (d.estudianteId) {
+    const { rows } = await query('SELECT 1 FROM matriculas WHERE aula_id = $1 AND estudiante_id = $2', [aula.id, d.estudianteId]);
+    if (!rows[0]) throw new HttpError(400, 'El estudiante no es de esta aula');
+  }
+  const { rows } = await query(
+    'INSERT INTO mensajes (aula_id, estudiante_id, autor_id, asunto, cuerpo) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    [aula.id, d.estudianteId, req.usuario.id, d.asunto, d.cuerpo],
+  );
+  req.log.info({ mensajeId: rows[0].id, aulaId: aula.id, paraTodos: !d.estudianteId }, 'Mensaje a familias enviado');
+  res.status(201).json({ id: rows[0].id });
 });
 
 // GET /api/aulas/:id/ranking?periodo=ID → índice, puesto y zona de cada estudiante
