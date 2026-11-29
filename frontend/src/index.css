@@ -1,29 +1,32 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/plus-jakarta-sans';
 
-/* Paleta: solo modo claro, una familia (verde) con un acento. */
+/* Paleta del colegio (modo claro): verde oscuro #0A3323, verde musgo #839958, beige #F7F4D5,
+   rosa #D3968C y verde medianoche #105666. Los tonos derivados existen solo para que el texto
+   llegue a un contraste de 4.5:1 o más (el rosa sobre beige no llega, por eso solo se usa de relleno). */
 :root {
-  --fondo: #f2f5f3;
-  --superficie: #ffffff;
-  --superficie-2: #f0f4f1;
-  --borde: #e0e7e2;
-  --texto: #14201a;
-  --texto-suave: #56655d;
-  --acento: #0f6b52;
-  --acento-hover: #0b5742;
-  --acento-texto: #ffffff;
-  --acento-suave: #e2f1e9;
-  --acento-suave-texto: #0a4a39;
-  --peligro: #a8321c;
-  --peligro-suave: #fbe9e5;
-  --foco: #0f6b52;
+  --fondo: #f7f4d5;            /* beige */
+  --superficie: #fffdf2;       /* crema para tarjetas */
+  --superficie-2: #efebcb;
+  --borde: #e2ddb8;
+  --texto: #0a3323;            /* verde oscuro: 12,5:1 sobre el beige */
+  --texto-suave: #4b5e4f;      /* 6,3:1 sobre el beige */
+  --acento: #105666;           /* verde medianoche: botones y opción activa */
+  --acento-hover: #0c4552;
+  --acento-texto: #f7f4d5;     /* beige sobre medianoche: 7,4:1 */
+  --acento-suave: #dce5c4;     /* musgo claro */
+  --acento-suave-texto: #0a3323;
+  --rosa: #d3968c;             /* acento cálido: solo de relleno, con texto verde oscuro encima (5,6:1) */
+  --peligro: #9a3f33;          /* rojo tierra derivado del rosa: 6:1 sobre el beige */
+  --peligro-suave: #f6e0da;
+  --foco: #105666;
 
-  /* Zonas: escala ordenada del mismo verde (validada para daltonismo) */
-  --zona-destacada: #0f6b52;
-  --zona-avance: #22a06f;
-  --zona-impulso: #8fd8b0;
+  /* Zonas: escala ordenada de verdes de la paleta (oscuro, musgo, musgo claro) */
+  --zona-destacada: #0a3323;
+  --zona-avance: #839958;
+  --zona-impulso: #c9d6a8;
 
-  --sombra: 0 1px 2px rgb(20 32 26 / 0.04), 0 4px 16px rgb(20 32 26 / 0.05);
+  --sombra: 0 1px 2px rgb(10 51 35 / 0.05), 0 4px 16px rgb(10 51 35 / 0.06);
 }
 
 @theme inline {
@@ -39,6 +42,7 @@
   --color-acento-texto: var(--acento-texto);
   --color-acento-suave: var(--acento-suave);
   --color-acento-suave-texto: var(--acento-suave-texto);
+  --color-rosa: var(--rosa);
   --color-peligro: var(--peligro);
   --color-peligro-suave: var(--peligro-suave);
   --color-zona-destacada: var(--zona-destacada);

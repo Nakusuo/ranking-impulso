@@ -15,7 +15,7 @@ async function exportarExcel(d) {
     ['N.°', 'Código', 'DNI', 'Apellidos y nombres', ...d.cursos.map((c) => c.nombre), ...extra].map((value) => ({
       value,
       fontWeight: 'bold',
-      backgroundColor: '#E2F1E9',
+      backgroundColor: '#DCE5C4', // musgo claro de la paleta
       wrap: true,
       alignVertical: 'center',
     }));

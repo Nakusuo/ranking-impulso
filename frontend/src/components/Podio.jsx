@@ -2,7 +2,7 @@ import { iniciales } from './ui.jsx';
 
 // Altura de cada escalón: el 1.° al centro y más alto (orden visual 2, 1, 3).
 const ESCALON = {
-  1: { alto: 'h-28', fondo: 'bg-zona-impulso', orden: 'order-2' },
+  1: { alto: 'h-28', fondo: 'bg-rosa', orden: 'order-2' },
   2: { alto: 'h-20', fondo: 'bg-acento-suave', orden: 'order-1' },
   3: { alto: 'h-14', fondo: 'bg-acento-suave', orden: 'order-3' },
 };

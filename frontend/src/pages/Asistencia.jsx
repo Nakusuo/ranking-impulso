@@ -6,7 +6,7 @@ import { Boton, Cabecera, CajaError, Cargando, ErrorFormulario, nombreNivel, use
 // Estados con su texto completo y la letra corta del botón (el color solo refuerza)
 const ESTADOS = [
   { valor: 'PRESENTE', corto: 'P', texto: 'Presente', activo: 'bg-acento text-acento-texto border-acento' },
-  { valor: 'TARDE', corto: 'T', texto: 'Tarde', activo: 'bg-zona-impulso text-acento-suave-texto border-zona-impulso' },
+  { valor: 'TARDE', corto: 'T', texto: 'Tarde', activo: 'bg-rosa text-texto border-rosa' },
   { valor: 'FALTA', corto: 'F', texto: 'Falta', activo: 'bg-peligro text-acento-texto border-peligro' },
   { valor: 'JUSTIFICADA', corto: 'J', texto: 'Falta justificada', activo: 'bg-texto-suave text-acento-texto border-texto-suave' },
 ];
