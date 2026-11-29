@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { IconoCerrar } from './Iconos.jsx';
 
 /* ---------- Utilidades ---------- */
 
@@ -277,11 +278,9 @@ export function Modal({ abierto, alCerrar, titulo, children, ancho = 'max-w-lg' 
             <button
               onClick={alCerrar}
               aria-label="Cerrar"
-              className="grid size-9 place-items-center rounded-full text-texto-suave hover:bg-superficie-2"
+              className="-mr-2 grid size-11 place-items-center rounded-full text-texto-suave hover:bg-superficie-2"
             >
-              <svg viewBox="0 0 20 20" className="size-5" aria-hidden>
-                <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
+              <IconoCerrar />
             </button>
           </div>
           <div className="overflow-y-auto px-6 py-5">{children}</div>
