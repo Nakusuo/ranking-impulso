@@ -17,6 +17,7 @@
 | `JWT_EXPIRES_IN` | `8h` | Manual |
 | `NODE_ENV` | `production` | Manual (activa los logs en JSON) |
 | `CORS_ORIGIN` | `https://ranking-impulso-web.vercel.app` | Manual |
+| `FECHA_DEMO` | `2026-11-29` | Solo para presentar con los datos de prueba: el sistema se comporta como si hoy fuera ese día (ver abajo). En un colegio real no se pone |
 | `CRON_SECRET` | 32 caracteres aleatorios | Generada con `openssl rand -hex 16`, marcada como sensible. Vercel la envía al cron del cierre mensual |
 
 ### Front (`ranking-impulso-web`)
@@ -73,6 +74,32 @@ npx vercel deploy --prod
 
 - Vercel detecta Vite, ejecuta `npm run build` y publica `dist/`.
 - [`frontend/vercel.json`](../frontend/vercel.json) envía cualquier ruta a `index.html`, para que recargar `/aulas/11/ranking` no dé 404.
+
+## Publicar la demo con datos de prueba
+
+Los datos de prueba están armados alrededor del **29 de noviembre de 2026** (falta la prueba de la semana 4, dos cursos atrasados a propósito, mentorías con sesiones recientes, noviembre todavía abierto). Si se presenta otro día, `FECHA_DEMO=2026-11-29` hace que la API use esa fecha como "hoy": la cabecera, el avance de notas, las alertas, la mentoría, la asistencia y el cierre mensual se ven igual que en la preparación. Sin ella, por ejemplo el 15 de diciembre, los 15 profesores aparecerían con notas atrasadas y el cron cerraría noviembre.
+
+Para la demo no hace falta `CRON_SECRET`: sin ella el cron responde `{ "omitido": true }` sin marcar error.
+
+Pasos (se hacen juntos, porque el paso 2 **borra todo lo que haya en Neon** y lo reemplaza por los datos de prueba):
+
+```bash
+# 1. API: fecha de la demo y nueva versión
+cd backend
+printf '2026-11-29' | npx vercel env add FECHA_DEMO production
+npx vercel deploy --prod
+
+# 2. Base de datos de Neon: tablas nuevas y datos de prueba (borra lo anterior)
+npx vercel env pull /tmp/neon.env --environment=production
+DATABASE_URL="$(grep ^DATABASE_URL_UNPOOLED= /tmp/neon.env | cut -d= -f2- | tr -d '"')" node db/setup.js
+rm /tmp/neon.env
+
+# 3. Front
+cd ../frontend
+npx vercel deploy --prod
+```
+
+Después: entrar con cada cuenta de prueba y revisar que cargue, y volver a correr el paso 2 la noche antes de presentar si en los ensayos se cambiaron datos.
 
 ## Monitoreo y logs
 

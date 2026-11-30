@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api } from '../api.js';
 import {
+  hoyIso,
   Boton,
   CajaError,
   Campo,
@@ -20,7 +21,7 @@ import {
 import { IconoMas } from '../components/Iconos.jsx';
 import { calificacionLiteral, claseLiteral, mesesTramo, nombreTramo, promedioPorTipos } from '../components/calificacion.js';
 
-const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+const hoy = () => hoyIso();
 const pad = (n) => String(n).padStart(2, '0');
 
 /** Texto de una celda → nota (0-20), null (vacía) o undefined (inválida). */

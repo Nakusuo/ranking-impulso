@@ -189,7 +189,7 @@ function MenuLateral({ alNavegar }) {
           <div className="space-y-1">
             {SECCIONES_DIRECCION.map(({ ruta, texto, Icono }) => (
               <Enlace key={ruta} to={ruta} Icono={Icono}>
-                {texto}
+                {ruta === '/panel' && rol === 'SUBDIRECTOR' ? `Panel de ${usuario.nivel === 'PRIMARIA' ? 'primaria' : 'secundaria'}` : texto}
               </Enlace>
             ))}
             {rol === 'SUBDIRECTOR' && (

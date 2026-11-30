@@ -41,9 +41,18 @@ export const iniciales = (nombre = '') =>
     .join('')
     .toUpperCase();
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+// "Hoy" según la API (en una demo puede ser una fecha fija); mientras no llega, el del navegador en Lima
+let hoyDelSistema = null;
+export const fijarHoy = (iso) => {
+  hoyDelSistema = iso ?? null;
+};
+export const hoyIso = () => hoyDelSistema ?? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+
 export const fechaHoy = () => {
-  const d = new Date();
-  return `${DIAS[d.getDay()].charAt(0).toUpperCase() + DIAS[d.getDay()].slice(1)}, ${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+  const [y, m, d] = hoyIso().split('-').map(Number);
+  const dia = DIAS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${dia.charAt(0).toUpperCase() + dia.slice(1)}, ${d} de ${MESES[m - 1]} de ${y}`;
 };
 
 /** Pide datos a la API y devuelve { datos, error, cargando, recargar }. */

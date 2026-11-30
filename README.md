@@ -77,7 +77,8 @@ Cada mes se cierra solo: al terminar, se guarda la foto del ranking de cada aula
 | [Cálculo del índice](docs/CALCULO_DEL_INDICE.md) | Fórmula, zonas y un ejemplo resuelto paso a paso |
 | [Beneficios e impulsos](docs/BENEFICIOS.md) | Reglas que proponen cada beneficio, impulsos sugeridos y decisiones del tutor |
 | [Seguridad](docs/SEGURIDAD.md) | Login con JWT, protección de rutas en front y back, permisos por aula |
-| [Despliegue y monitoreo](docs/DESPLIEGUE.md) | Vercel, Neon, variables de entorno y logs |
+| [Despliegue y monitoreo](docs/DESPLIEGUE.md) | Vercel, Neon, variables de entorno, publicar la demo y logs |
+| [Guía para exponer](docs/DEMO.md) | Recorrido de la presentación con cada cuenta de prueba |
 | [Cómo contribuir](docs/CONTRIBUIR.md) | Ramas, commits y Pull Requests para el equipo |
 
 ## Tecnologías

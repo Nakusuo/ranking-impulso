@@ -1,13 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { api, configurarNoAutorizado, tokenGuardado, usarToken, vencimientoToken } from './api.js';
-import { Cargando } from './components/ui.jsx';
+import { Cargando, fijarHoy } from './components/ui.jsx';
 import { CambioObligatorio } from './pages/cuenta/CambiarPassword.jsx';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [usuario, setUsuario] = useState(null);
+  const [usuario, setUsuarioEstado] = useState(null);
+  // Cada vez que llegan los datos de la sesión, se guarda el "hoy" del sistema
+  const setUsuario = useCallback((u) => {
+    if (u?.hoy) fijarHoy(u.hoy);
+    setUsuarioEstado(u);
+  }, []);
   const [cargando, setCargando] = useState(true);
   const [aviso, setAviso] = useState(null); // mensaje para mostrar en el login (ej. sesión vencida)
   const [cierreManual, setCierreManual] = useState(false); // cerró sesión con el botón

@@ -4,8 +4,14 @@ import { HttpError, noEncontrado } from '../errors.js';
 
 const COLUMNAS_ANIO = 'id, anio, mes_inicio AS "mesInicio", mes_fin AS "mesFin", tipo_tramo AS "tipoTramo", estado';
 
-/** Fecha de hoy en Lima "AAAA-MM-DD" (el servidor de Vercel está en UTC). */
-export const hoyLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+/**
+ * Fecha de hoy en Lima "AAAA-MM-DD" (el servidor de Vercel está en UTC).
+ * Con FECHA_DEMO (por ejemplo 2026-11-29) el sistema se comporta como si hoy fuera ese día: sirve para presentar
+ * los datos de prueba cualquier día sin que los cursos aparezcan atrasados ni se cierre noviembre a mitad de la demo.
+ */
+const FECHA_DEMO = /^\d{4}-\d{2}-\d{2}$/.test(process.env.FECHA_DEMO ?? '') ? process.env.FECHA_DEMO : null;
+export const hoyLima = () => FECHA_DEMO ?? new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+export const esFechaDemo = () => FECHA_DEMO !== null;
 
 /** El año escolar en curso (o null si todavía no se activó ninguno). */
 export async function anioActivo() {

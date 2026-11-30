@@ -10,6 +10,7 @@ const CUENTAS_DEMO = [
   { email: 'tutor.primaria@impulso.edu.pe', rol: 'Tutor', detalle: '5.° A primaria' },
   { email: 'estudiante.primaria@impulso.edu.pe', rol: 'Estudiante', detalle: '5.° A, Zona Destacada' },
   { email: 'director@impulso.edu.pe', rol: 'Directora', detalle: 'Todo el colegio' },
+  { email: 'subdireccion.primaria@impulso.edu.pe', rol: 'Subdirectora', detalle: 'Solo primaria' },
   { email: '40000261', rol: 'Familia (entra con DNI)', detalle: 'Padre de dos hermanos' },
 ];
 const mostrarDemo = import.meta.env.VITE_MOSTRAR_CUENTAS_DEMO !== 'false';

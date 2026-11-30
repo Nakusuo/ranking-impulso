@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { HttpError, noEncontrado } from '../errors.js';
 import { query } from '../db.js';
+import { hoyLima } from '../services/anio.js';
 
 export function firmarToken(usuario) {
   return jwt.sign({ sub: String(usuario.id), rol: usuario.rol, nombre: usuario.nombre }, config.jwtSecret, {
@@ -89,7 +90,8 @@ export async function datosSesion(usuarioId) {
        FROM usuarios u WHERE u.id = $1`,
     [usuarioId],
   );
-  return rows[0] ?? null;
+  // "hoy" del sistema (con FECHA_DEMO, el de la demo): el front lo usa para la fecha que muestra
+  return rows[0] ? { ...rows[0], hoy: hoyLima() } : null;
 }
 
 const SQL_AULA = `

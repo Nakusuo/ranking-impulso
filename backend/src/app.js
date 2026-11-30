@@ -65,7 +65,11 @@ app.get('/api/colegio', async (req, res) => {
 // Cierre mensual automático (HU-31): lo llama el cron de Vercel una vez al día con "Authorization: Bearer <CRON_SECRET>".
 // Cierra los meses que ya terminaron; repetirlo no cambia nada.
 app.get('/api/cron/cierre-mensual', async (req, res) => {
-  if (!config.cronSecret) throw new HttpError(503, 'Falta configurar CRON_SECRET');
+  // Sin clave (por ejemplo, una demo con datos de prueba) el cron no hace nada, sin marcar error en los logs
+  if (!config.cronSecret) {
+    req.log.warn('Cierre mensual omitido: falta configurar CRON_SECRET');
+    return res.json({ omitido: true, motivo: 'Falta configurar CRON_SECRET' });
+  }
   if (req.headers.authorization !== `Bearer ${config.cronSecret}`) throw new HttpError(401, 'Clave del cron inválida');
   const r = await cerrarMesesPendientes({ automatico: true });
   req.log.info(r, 'Cierre mensual automático');
