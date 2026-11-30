@@ -211,8 +211,8 @@ router.get('/:id/observaciones', async (req, res) => {
 router.get('/:id/ranking', async (req, res) => {
   const aula = await obtenerAulaPermitida(idParam(req), req.usuario);
   const periodo = await periodoDelAula(req, aula);
-  const { anterior, resultado } = await rankingDelMes(aula, periodo);
-  res.json({ aula, periodo, periodoAnterior: anterior, ...resultado });
+  const { anterior, resultado, cierre } = await rankingDelMes(aula, periodo);
+  res.json({ aula, periodo, periodoAnterior: anterior, cierre, ...resultado });
 });
 
 // GET /api/aulas/:id/evolucion → por cada mes: evaluados, promedio del aula y cuántos en Zona Impulso

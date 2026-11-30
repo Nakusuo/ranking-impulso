@@ -51,6 +51,11 @@ import CursoAula from './pages/docente/CursoAula.jsx';
 import FichaEstudiante from './pages/docente/FichaEstudiante.jsx';
 import Reforzamiento from './pages/docente/Reforzamiento.jsx';
 import Observaciones from './pages/Observaciones.jsx';
+import Alertas from './pages/Alertas.jsx';
+import Mentorias from './pages/Mentorias.jsx';
+import MiCuenta from './pages/cuenta/CambiarPassword.jsx';
+import Recuperar from './pages/cuenta/Recuperar.jsx';
+import Claves from './pages/cuenta/Claves.jsx';
 
 function Enlace({ to, Icono, children, end, cuenta }) {
   return (
@@ -264,7 +269,11 @@ function Marco() {
             </button>
             <p className="hidden text-sm text-texto-suave sm:block">{fechaHoy()}</p>
           </div>
-          <div className="flex items-center gap-3 rounded-full bg-superficie py-1.5 pl-1.5 pr-4 shadow-tarjeta">
+          <Link
+            to="/mi-cuenta"
+            title="Mi cuenta: cambiar contraseña"
+            className="flex items-center gap-3 rounded-full bg-superficie py-1.5 pl-1.5 pr-4 shadow-tarjeta hover:bg-superficie-2"
+          >
             <span className="grid size-9 place-items-center rounded-full bg-acento-suave text-sm font-bold text-acento-suave-texto">
               {iniciales(usuario.nombre)}
             </span>
@@ -272,7 +281,7 @@ function Marco() {
               <span className="block font-semibold">{usuario.nombre}</span>
               <span className="block text-xs text-texto-suave">{textoRol(usuario)}</span>
             </span>
-          </div>
+          </Link>
         </header>
         <main>
           <Outlet />
@@ -307,6 +316,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/recuperar" element={<Recuperar />} />
       <Route
         element={
           <RutaPrivada>
@@ -315,6 +325,8 @@ export default function App() {
         }
       >
         <Route index element={<InicioPorRol />} />
+        <Route path="mi-cuenta" element={<MiCuenta />} />
+        <Route path="claves" element={<SoloRoles roles={GESTION}><Claves /></SoloRoles>} />
         <Route path="cursos" element={<SoloRoles roles={PROFESORES}><MisCursos /></SoloRoles>} />
         <Route path="cursos/:aulaId/:cursoId" element={<SoloRoles roles={PROFESORES}><RegistroNotas /></SoloRoles>} />
         <Route path="cursos/:aulaId/:cursoId/aula" element={<SoloRoles roles={PROFESORES}><CursoAula /></SoloRoles>} />
@@ -340,6 +352,8 @@ export default function App() {
           <Route path="estudiantes" element={<Estudiantes />} />
           <Route path="familias" element={<Familias />} />
           <Route path="observaciones" element={<Observaciones />} />
+          <Route path="alertas" element={<Alertas />} />
+          <Route path="mentorias" element={<Mentorias />} />
         </Route>
         <Route path="admin/colegio" element={<SoloRoles roles={DIRECCION}><AdminColegio /></SoloRoles>} />
         <Route path="admin/cursos" element={<SoloRoles roles={DIRECCION}><AdminCursos /></SoloRoles>} />

@@ -80,6 +80,13 @@ export default function Ranking() {
 
   return (
     <div className="space-y-6">
+      {datos.cierre && (
+        <p role="status" className="rounded-2xl bg-superficie-2 px-4 py-3 text-sm text-texto-suave">
+          {mes.charAt(0).toUpperCase() + mes.slice(1)} ya cerró: este es el ranking que quedó guardado el{' '}
+          {new Date(datos.cierre.cerradoEn).toLocaleDateString('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'long' })}
+          {datos.cierre.automatico ? ' (cierre automático)' : ''}. Si después se corrige una nota, la libreta cambia pero este ranking no.
+        </p>
+      )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         <section className="tarjeta flex flex-col p-6">
           <h2 className="font-bold">Zonas en {mes}</h2>

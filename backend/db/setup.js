@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
 import { calcularRanking } from '../src/services/indice.js';
-import { CATALOGO, proponerMensuales, sugerirMetas } from '../src/services/beneficios.js';
+import { CATALOGO, cursoMasBajo, proponerMensuales, sugerirMetas } from '../src/services/beneficios.js';
 import { dividirEnTramos } from '../src/services/escolar.js';
 
 if (!process.env.DATABASE_URL) {
@@ -217,6 +217,8 @@ async function main() {
     const decisiones = [];
     const metas = [];
     const usados = new Set();
+    const fotos = []; // cierre mensual: ranking de cada aula en los meses ya terminados (marzo a octubre)
+    const meses3B = new Map(); // periodoId → { resultado, datos } de 3.° B, para las mentorías de la demo
     let demoSecundaria = null;
     let demoPrimaria = null;
 
@@ -293,6 +295,8 @@ async function main() {
 
         // Historial: beneficios e impulsos decididos por el tutor en los meses pasados
         const resultado = calcularRanking(datos, nivel);
+        if (!esUltimo) fotos.push([aula.id, periodo.id, JSON.stringify(resultado), `${ANIO}-${String(periodo.mes + 1).padStart(2, '0')}-01 00:15:00-05`]);
+        if (nombreAula === '3.° B' && nivel === 'SECUNDARIA') meses3B.set(periodo.id, { resultado, datos });
         const propuestas = proponerMensuales(resultado, datos, aula);
         const enImpulso = resultado.ranking.filter((e) => e.zona === 'IMPULSO');
         if (!esUltimo) {
@@ -468,6 +472,54 @@ async function main() {
       ['int', 'text', 'int', 'estado_decision', 'text', 'int'], decisiones);
     await insertarLote(client, 'metas', ['estudiante_id', 'periodo_id', 'descripcion', 'estado', 'creada_por'],
       ['int', 'int', 'text', 'estado_meta', 'int'], metas);
+
+    // Cierre mensual: de marzo a octubre ya se guardó la foto del ranking (noviembre sigue en curso)
+    await insertarLote(client, 'cierres_mes', ['aula_id', 'periodo_id', 'resultado', 'cerrado_en'], ['int', 'int', 'jsonb', 'timestamptz'], fotos);
+
+    // Mentoría par en 3.° B: Fernanda con una compañera del Top 5 (al día), otra pareja sin sesión hace semanas,
+    // y una ya terminada de alguien que salió de la Zona Impulso
+    const nov3B = meses3B.get(ultimo.id);
+    const top3B = nov3B.resultado.top5;
+    const impulsoNov = nov3B.resultado.ranking.filter((e) => e.zona === 'IMPULSO').map((e) => e.id);
+    const otroImpulso = impulsoNov.find((id) => id !== demoSecundaria);
+    // Alguien que estuvo en la Zona Impulso entre julio y setiembre y ya no lo está en noviembre
+    const salio = [9, 8, 7]
+      .flatMap((mes) => meses3B.get(periodos.find((p) => p.mes === mes).id).resultado.ranking)
+      .find((e) => e.zona === 'IMPULSO' && !impulsoNov.includes(e.id) && !top3B.some((t) => t.id === e.id))?.id;
+    const masBajo = (id) => cursoMasBajo(nov3B.datos.find((d) => d.id === id).notas);
+    const parejas = [
+      { mentor: top3B[0].id, mentoreado: demoSecundaria, curso: idCurso('SECUNDARIA', 'Comunicación'),
+        objetivo: 'Mejorar la comprensión lectora y la redacción en Comunicación', inicio: '2026-11-09', estado: 'ACTIVA', fin: null,
+        sesiones: [['2026-11-12', 'Ideas principales de un texto', true, 'REGULAR'], ['2026-11-19', 'Resumen de un texto argumentativo', true, 'BIEN'],
+          ['2026-11-26', 'Revisión de su borrador', true, 'BIEN']] },
+      { mentor: top3B[1].id, mentoreado: otroImpulso, curso: masBajo(otroImpulso)?.cursoId ?? null,
+        objetivo: `Repasar ${masBajo(otroImpulso)?.curso ?? 'los cursos más bajos'} antes de cada prueba`, inicio: '2026-10-15', estado: 'ACTIVA', fin: null,
+        sesiones: [['2026-10-15', 'Repaso de la prueba de la semana', true, 'BIEN'], ['2026-10-22', 'Ejercicios del cuaderno', true, 'REGULAR'],
+          ['2026-10-29', 'Repaso de la prueba de la semana', false, null], ['2026-11-05', 'Ejercicios del cuaderno', true, 'DIFICIL']] },
+      { mentor: top3B[2].id, mentoreado: salio, curso: idCurso('SECUNDARIA', 'Matemática'),
+        objetivo: 'Salir de la Zona Impulso con mejores notas en Matemática', inicio: '2026-08-20', estado: 'TERMINADA', fin: '2026-10-08',
+        sesiones: ['2026-08-20', '2026-08-27', '2026-09-03', '2026-09-10', '2026-09-17', '2026-09-24', '2026-10-01'].map((f, i) => [f, i % 2 ? 'Ejercicios de proporcionalidad' : 'Repaso de la prueba de la semana', true, i < 3 ? 'REGULAR' : 'BIEN']) },
+    ].filter((p) => p.mentoreado);
+    for (const p of parejas) {
+      const { rows } = await client.query(
+        `INSERT INTO mentorias (aula_id, mentor_id, mentoreado_id, curso_id, objetivo, estado, inicio, fin, creada_por, creada_en)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $7::date) RETURNING id`,
+        [aula3B, p.mentor, p.mentoreado, p.curso, p.objetivo, p.estado, p.inicio, p.fin, tutora3B],
+      );
+      for (const [fecha, tema, asistio, avance] of p.sesiones) {
+        await client.query(
+          `INSERT INTO sesiones_mentoria (mentoria_id, fecha, tema, asistio, avance, registrada_por, creada_en) VALUES ($1, $2, $3, $4, $5, $6, $2::date + time '16:00')`,
+          [rows[0].id, fecha, tema, asistio, avance, tutora3B],
+        );
+      }
+    }
+
+    // Dos pedidos de contraseña nueva: un profesor (lo atiende la dirección) y un apoderado de 3.° B (también la tutora)
+    const apoderadoDe = (estId) => vinculos.find((v) => v[1] === estId)[0];
+    await client.query(
+      `INSERT INTO solicitudes_clave (usuario_id, creada_en) VALUES ($1, '2026-11-27 19:40-05'), ($2, '2026-11-28 08:15-05')`,
+      [docenteDe.get('Educación para el Trabajo'), apoderadoDe(otros3B[1])],
+    );
 
     // Como insertamos ids a mano, movemos los contadores para que los nuevos registros sigan numerando bien.
     for (const tabla of ['usuarios', 'tipos_evaluacion', 'anios_escolares', 'cursos', 'periodos', 'aulas', 'estudiantes', 'pruebas', 'registros_mensuales']) {

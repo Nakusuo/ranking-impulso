@@ -61,7 +61,7 @@ export async function avanceDelEstudiante(yo, periodoParam, { paraFamilia = fals
   const mio = delMes?.resultado.ranking.find((e) => e.id === yo.id) ?? null;
   const misDatos = delMes?.datos.find((d) => d.id === yo.id);
 
-  const [{ rows: pruebas }, { rows: beneficios }, { rows: metas }] = await Promise.all([
+  const [{ rows: pruebas }, { rows: beneficios }, { rows: metas }, { rows: mentorias }] = await Promise.all([
     query(
       `SELECT c.id AS "cursoId", c.nombre AS curso, c.priorizado, p.semana, p.fecha, p.tema, np.nota, te.nombre AS tipo, te.id AS "tipoId", te.peso
          FROM pruebas p
@@ -84,6 +84,20 @@ export async function avanceDelEstudiante(yo, periodoParam, { paraFamilia = fals
          FROM metas m JOIN periodos pe ON pe.id = m.periodo_id
         WHERE m.estudiante_id = $1 ORDER BY pe.anio DESC, pe.mes DESC, m.id`,
       [yo.id],
+    ),
+    // Mentoría par activa en su aula: como mentor o como acompañado (HU-33)
+    query(
+      `SELECT mt.mentor_id = $1 AS "esMentor", mt.objetivo, mt.inicio, c.nombre AS curso,
+              CASE WHEN mt.mentor_id = $1 THEN mo.nombres || ' ' || mo.apellidos ELSE me.nombres || ' ' || me.apellidos END AS companero,
+              (SELECT count(*)::int FROM sesiones_mentoria s WHERE s.mentoria_id = mt.id AND s.asistio) AS sesiones,
+              (SELECT max(s.fecha) FROM sesiones_mentoria s WHERE s.mentoria_id = mt.id) AS "ultimaSesion"
+         FROM mentorias mt
+         JOIN estudiantes me ON me.id = mt.mentor_id
+         JOIN estudiantes mo ON mo.id = mt.mentoreado_id
+         LEFT JOIN cursos c ON c.id = mt.curso_id
+        WHERE (mt.mentor_id = $1 OR mt.mentoreado_id = $1) AND mt.aula_id = $2 AND mt.estado = 'ACTIVA'
+        ORDER BY mt.inicio`,
+      [yo.id, yo.aula_id],
     ),
   ]);
 
@@ -141,6 +155,8 @@ export async function avanceDelEstudiante(yo, periodoParam, { paraFamilia = fals
     topMejora: resultado && !paraFamilia ? resultado.topMejora.map((e) => ({ ...corto(e), mejora: e.mejora })) : [],
     beneficios: beneficios.map((b) => ({ ...b, ...BENEFICIO[b.codigo] })),
     metas,
+    // A la familia no se le dice el nombre del compañero
+    mentorias: mentorias.map((m) => ({ ...m, companero: paraFamilia ? null : m.companero })),
   };
 }
 

@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth.jsx';
 import { esDireccion } from '../components/secciones.js';
+import Pendientes from '../components/Pendientes.jsx';
 import { CajaError, Cargando, nombreMes, nombreNivel, uno, useApi } from '../components/ui.jsx';
 import { IconoApoyo, IconoEstudiantes, IconoPromedio, IconoRegistro } from '../components/Iconos.jsx';
 
@@ -163,6 +164,8 @@ export default function Inicio() {
           </div>
         )}
       </section>
+
+      {anio.estado === 'ACTIVO' && <Pendientes />}
 
       <section aria-label={`Indicadores de ${mes}`} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Indicador Icono={IconoEstudiantes} etiqueta="Estudiantes" valor={totalEst} detalle={`${aulas.length} ${aulas.length === 1 ? 'aula' : 'aulas'}`} />

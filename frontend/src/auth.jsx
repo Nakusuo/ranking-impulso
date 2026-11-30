@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Navigate, useLocation } from 'react-router';
 import { api, configurarNoAutorizado, tokenGuardado, usarToken, vencimientoToken } from './api.js';
 import { Cargando } from './components/ui.jsx';
+import { CambioObligatorio } from './pages/cuenta/CambiarPassword.jsx';
 
 const AuthContext = createContext(null);
 
@@ -82,5 +83,7 @@ export function RutaPrivada({ children }) {
   const location = useLocation();
   if (cargando) return <Cargando texto="Verificando sesión" />;
   if (!usuario) return <Navigate to="/login" replace state={{ desde: location.pathname + location.search }} />;
+  // Con una contraseña temporal, lo primero es elegir una propia (la API tampoco deja hacer nada más)
+  if (usuario.debeCambiarPassword) return <CambioObligatorio />;
   return children;
 }

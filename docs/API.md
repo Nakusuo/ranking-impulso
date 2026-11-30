@@ -16,6 +16,11 @@ Además, cada grupo de rutas exige un rol (si no, responde 403 "Tu rol no tiene 
 | `/aulas/*`, `/estudiantes/*`, `/registros/*`, `/beneficios/*`, `/metas/*` | Docente que es tutor (solo su aula), dirección y subdirección (solo las aulas de su nivel) |
 | `/mis-cursos`, `/pruebas/*`, `/registro-notas`, `/tipos-evaluacion`, `/correcciones` | Docente (solo sus cursos; si es tutor, ve las notas de su aula), dirección y subdirección (ve sin editar las de su nivel) |
 | `/reforzamiento`, `/observaciones/*` | Docente (sus cursos y las aulas donde enseña) |
+| `/mentorias/*`, `/sesiones-mentoria/*` | Tutor del aula, dirección y subdirección del nivel |
+| `/solicitudes-clave/*` | Dirección (todas), subdirección (estudiantes y familias de su nivel) y tutor (de su aula) |
+| `/pendientes` | Todos (cada rol ve los suyos) |
+
+Si la persona entró con una **contraseña temporal**, todas las rutas (salvo `/auth/*`) responden 403 con `detalles.codigo = "CAMBIAR_PASSWORD"` hasta que la cambie con `POST /auth/cambiar-password`.
 | `/asistencia/*` | Tutor o profesor que dicta en el aula, dirección y subdirección de ese nivel |
 | `/direccion/*` | Dirección (todo el colegio) y subdirección (solo su nivel) |
 | `/admin/*` | Dirección. `/admin/correcciones` también la subdirección, solo las de su nivel |
@@ -107,6 +112,18 @@ Todo lo que se consulta es del **año escolar activo**, salvo que se pida otro c
 | DELETE | `/observaciones/:id` | Borra una observación (solo quien la escribió) |
 | PUT | `/observaciones/:id/leida` | El tutor la marca como leída o sin leer |
 | GET | `/aulas/:id/observaciones?estado=SIN_LEER` | Observaciones de los profesores sobre los estudiantes del aula |
+| POST | `/auth/cambiar-password` | La persona elige su contraseña (obligatorio si era temporal) |
+| POST | `/auth/recuperar` | Pedido de contraseña nueva (público; misma respuesta exista o no la cuenta) |
+| GET | `/solicitudes-clave` | Pedidos de contraseña que el usuario puede atender |
+| POST | `/solicitudes-clave/:id/atender` o `/descartar` | Crea una contraseña temporal (se muestra una vez) o descarta el pedido |
+| GET | `/pendientes` | Lo que el usuario tiene por hacer, según su rol |
+| GET, PUT | `/aulas/:id/alertas?periodo=` | Alertas tempranas del mes; marcarlas como atendidas |
+| GET, POST | `/aulas/:id/mentorias` | Mentorías del aula con su seguimiento y parejas sugeridas; formar una pareja |
+| PUT | `/mentorias/:id` | Terminar (o reactivar) una mentoría |
+| GET, POST | `/mentorias/:id/sesiones` | Sesiones de una mentoría; registrar una |
+| DELETE | `/sesiones-mentoria/:id` | Borra una sesión |
+| POST | `/direccion/cierre-mensual` | La dirección cierra a mano los meses terminados que falten |
+| GET | `/cron/cierre-mensual` | Cierre mensual automático (lo llama el cron de Vercel con `CRON_SECRET`) |
 
 ## Errores
 
@@ -543,6 +560,54 @@ El profesor del curso, el tutor del aula, la dirección y la subdirección del n
 ```
 
 `tipo`: `ACADEMICA`, `CONDUCTA` o `POSITIVA` (logro). La escribe un profesor que dicta en el aula (solo de sus cursos), el tutor o la dirección. Responde 201 `{ "id": 4 }`. La familia no ve las observaciones.
+
+## Automatizaciones (Parte 5)
+
+### POST /auth/recuperar
+
+```json
+{ "usuario": "docente.ept@impulso.edu.pe" }
+```
+
+Siempre responde 202 con el mismo mensaje, para no revelar qué cuentas existen. Si la cuenta existe y está activa, queda un pedido (uno por persona) que atiende la dirección, la subdirección o el tutor (estudiantes y familias de su aula). Al atenderlo, `POST /solicitudes-clave/:id/atender` devuelve `{ "nombre", "email", "password" }` y la cuenta queda con `debe_cambiar_password`.
+
+### POST /auth/cambiar-password
+
+```json
+{ "actual": "ivrz-5343", "nueva": "Cometa verde 77" }
+```
+
+La nueva debe tener 8 caracteres o más, letras y números, ser distinta de la actual y no contener el nombre, el correo ni el DNI (`services/automatizacion.js`). Un error responde 400 con el campo: `{ "error": "Es demasiado fácil de adivinar", "detalles": [{ "campo": "nueva", ... }] }`.
+
+### GET /pendientes
+
+```json
+{ "pendientes": [
+  { "clave": "alertas-11", "urgente": true, "texto": "10 alertas tempranas por atender", "enlace": "/aulas/11/alertas?periodo=9" },
+  { "clave": "habitos-11", "texto": "Hábitos de 2 estudiantes por registrar", "enlace": "/aulas/11/registro?periodo=9" }
+] }
+```
+
+Dirección: correcciones por decidir, pedidos de contraseña, cursos con notas atrasadas y meses sin cerrar (`accion: "CERRAR_MESES"`). Tutor: asistencia de hoy, alertas, hábitos, beneficios por revisar, observaciones, mentorías sin sesión y pedidos de contraseña de su aula. Docente: cursos atrasados y estudiantes en inicio (C). Estudiante: impulsos en curso. Familia: mensajes sin leer e impulsos de sus hijos.
+
+### GET /aulas/11/alertas
+
+```json
+{ "periodo": { "id": 9, "mes": 11 }, "alertas": [
+  { "estudianteId": 261, "estudiante": "Fernanda Castro Salazar", "tipo": "BAJO_13",
+    "texto": "Bajó de 14,1 a 12,8: entra a la Zona Impulso", "atendida": null }
+] }
+```
+
+`tipo`: `BAJO_13` (pasó de más de 13 a 13 o menos), `BAJA_FUERTE` (bajó 2 puntos o más), `FALTAS` (3 faltas en el mes con asistencia diaria, o menos de 85 % sin ella). Se calculan con las notas que ya hay en el mes. `PUT` con `{ estudianteId, periodoId, tipo, atendida: true, comentario }` la marca como atendida.
+
+### GET /aulas/11/mentorias
+
+Cada mentoría trae `seguimiento`: `AL_DIA`, `ATRASADA` (más de 10 días sin sesión) o `SIN_SESIONES`. Las `sugerencias` salen de los beneficios aprobados este mes o el anterior ("Rol de mentor par" y "Mentor asignado"): a cada estudiante le toca el mentor que mejor nota tiene en su curso más bajo, máximo 2 por mentor.
+
+### Ranking de un mes cerrado
+
+`GET /aulas/:id/ranking` de un mes ya cerrado devuelve la foto guardada al cerrarlo y `cierre: { cerradoEn, automatico }`. Si después se corrige una nota, la libreta cambia pero ese ranking no.
 
 ## Administración del colegio
 

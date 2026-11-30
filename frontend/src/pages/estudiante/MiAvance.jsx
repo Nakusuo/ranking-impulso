@@ -1,4 +1,6 @@
 import { Link } from 'react-router';
+import Pendientes from '../../components/Pendientes.jsx';
+import TarjetaMentoria from '../../components/Mentoria.jsx';
 import { CajaError, Cargando, ZONAS, iniciales, nombreMes, uno } from '../../components/ui.jsx';
 import { FilasPuesto, Podio } from '../../components/Podio.jsx';
 import { ColumnasPromedio } from '../../components/Graficos.jsx';
@@ -48,6 +50,8 @@ export default function MiAvance() {
         </div>
         <SelectorMes periodos={periodos} periodo={periodo} alElegir={elegirPeriodo} />
       </section>
+
+      <Pendientes titulo="Para este mes" />
 
       <section
         aria-label={`Tu posición en ${mes}`}
@@ -133,6 +137,8 @@ export default function MiAvance() {
           )}
         </section>
       </div>
+
+      <TarjetaMentoria mentorias={datos.mentorias} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {actual && muestraPuesto && (

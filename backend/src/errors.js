@@ -39,6 +39,7 @@ export function manejadorErrores(err, req, res, next) {
       usuarios_email_key: 'Ya existe un usuario con ese correo',
       usuarios_dni_key: 'Ya existe una cuenta con ese DNI: búscala y vincúlale el hijo',
       vinculos_familia_pkey: 'Ese estudiante ya está vinculado a este apoderado',
+      un_mentoria_activa: 'Ese estudiante ya tiene un mentor: termina esa mentoría antes de asignarle otra',
     };
     return res.status(409).json({ error: mensajes[err.constraint] || 'Ya existe un registro con esos datos' });
   }

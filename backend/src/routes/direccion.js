@@ -7,6 +7,7 @@ import { idSchema } from '../validacion.js';
 import { anioActivo, anioDeConsulta, hoyLima, obtenerPeriodo, periodoActual, periodosDelAnio } from '../services/anio.js';
 import { SQL_PROMEDIO_CURSOS, SQL_PROMEDIOS_EVALUADOS, rankingDelMes } from '../services/datosAula.js';
 import { combinarAulas, estadoRegistro } from '../services/seguimiento.js';
+import { cerrarMesesPendientes } from '../services/cierre.js';
 
 // Dirección y subdirección: vista de todo el colegio (la subdirección, solo de su nivel).
 const router = Router();
@@ -143,16 +144,8 @@ router.get('/panel', async (req, res) => {
   });
 });
 
-/**
- * GET /api/direccion/avance-notas?nivel= → por profesor, qué cursos tienen las notas al día (HU-22).
- * Atrasado: más de 10 días sin una evaluación nueva. Incompleto: una evaluación del mes con muchos estudiantes sin nota.
- */
-router.get('/avance-notas', async (req, res) => {
-  const anio = await anioActivo();
-  const nivel = nivelDeConsulta(req);
-  const periodo = await periodoActual(anio?.id);
-  if (!anio || !periodo) return res.json({ anio: null, periodo: null, nivel, hoy: hoyLima(), docentes: [] });
-  const hoy = hoyLima();
+/** Estado del registro de notas de cada curso del año activo (de un docente o de un nivel). */
+export async function avanceDeNotas({ anioId, periodoId, hoy, nivel = null, docenteId = null }) {
   const { rows } = await query(
     `SELECT asg.docente_id AS "docenteId", u.nombre AS docente, u.email, a.id AS "aulaId", a.nombre AS aula, a.nivel,
             c.id AS "cursoId", c.nombre AS curso, c.priorizado,
@@ -165,28 +158,34 @@ router.get('/avance-notas', async (req, res) => {
        JOIN aulas a ON a.id = asg.aula_id
        JOIN cursos c ON c.id = asg.curso_id
        JOIN usuarios u ON u.id = asg.docente_id
-      WHERE a.anio_id = $1 AND ($2::nivel_educativo IS NULL OR a.nivel = $2)
+      WHERE a.anio_id = $1 AND ($2::nivel_educativo IS NULL OR a.nivel = $2) AND ($5::int IS NULL OR asg.docente_id = $5)
       ORDER BY u.nombre, a.nivel, a.grado, a.seccion, c.id`,
-    [anio.id, nivel, hoy, periodo.id],
+    [anioId, nivel, hoy, periodoId, docenteId],
   );
+  return rows.map(({ evaluaciones, ...r }) => ({
+    ...r,
+    evaluacionesMes: evaluaciones.length,
+    ...estadoRegistro({ ultimaFecha: r.ultimaFecha, hoy, estudiantes: r.estudiantes, evaluaciones }),
+  }));
+}
+
+/**
+ * GET /api/direccion/avance-notas?nivel= → por profesor, qué cursos tienen las notas al día (HU-22).
+ * Atrasado: más de 10 días sin una evaluación nueva. Incompleto: una evaluación del mes con muchos estudiantes sin nota.
+ */
+router.get('/avance-notas', async (req, res) => {
+  const anio = await anioActivo();
+  const nivel = nivelDeConsulta(req);
+  const periodo = await periodoActual(anio?.id);
+  if (!anio || !periodo) return res.json({ anio: null, periodo: null, nivel, hoy: hoyLima(), docentes: [] });
+  const hoy = hoyLima();
+  const cursos = await avanceDeNotas({ anioId: anio.id, periodoId: periodo.id, hoy, nivel });
 
   const ORDEN = { SIN_EVALUACIONES: 0, ATRASADO: 1, INCOMPLETO: 2, AL_DIA: 3 };
   const docentes = new Map();
-  for (const r of rows) {
-    const estado = estadoRegistro({ ultimaFecha: r.ultimaFecha, hoy, estudiantes: r.estudiantes, evaluaciones: r.evaluaciones });
-    if (!docentes.has(r.docenteId)) docentes.set(r.docenteId, { id: r.docenteId, nombre: r.docente, email: r.email, cursos: [] });
-    docentes.get(r.docenteId).cursos.push({
-      aulaId: r.aulaId,
-      aula: r.aula,
-      nivel: r.nivel,
-      cursoId: r.cursoId,
-      curso: r.curso,
-      priorizado: r.priorizado,
-      estudiantes: r.estudiantes,
-      ultimaFecha: r.ultimaFecha,
-      evaluacionesMes: r.evaluaciones.length,
-      ...estado,
-    });
+  for (const { docenteId, docente, email, ...c } of cursos) {
+    if (!docentes.has(docenteId)) docentes.set(docenteId, { id: docenteId, nombre: docente, email, cursos: [] });
+    docentes.get(docenteId).cursos.push(c);
   }
   const lista = [...docentes.values()].map((d) => {
     d.cursos.sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || (b.diasSinEvaluar ?? 99) - (a.diasSinEvaluar ?? 99));
@@ -196,6 +195,14 @@ router.get('/avance-notas', async (req, res) => {
   // Primero quien tiene más cursos con atraso
   lista.sort((a, b) => ORDEN[a.peor] - ORDEN[b.peor] || b.pendientes - a.pendientes || a.nombre.localeCompare(b.nombre, 'es'));
   res.json({ anio, periodo, nivel, nivelFijo: Boolean(nivelDeAcceso(req.usuario)), hoy, docentes: lista });
+});
+
+// POST /api/direccion/cierre-mensual → cierra a mano los meses terminados que el cron no alcanzó a cerrar (solo dirección)
+router.post('/cierre-mensual', async (req, res) => {
+  if (req.usuario.rol !== 'DIRECTOR') throw new HttpError(403, 'Solo la dirección cierra los meses');
+  const r = await cerrarMesesPendientes({ automatico: false, usuarioId: req.usuario.id });
+  req.log.info(r, 'Cierre mensual hecho a mano');
+  res.json(r);
 });
 
 const auditoriaSchema = z.object({

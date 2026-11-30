@@ -29,15 +29,29 @@ export async function requiereAuth(req, res, next) {
   // El rol, el nivel y si la cuenta sigue activa se leen de la base en cada petición:
   // así desactivar una cuenta o cambiarle el rol corta su acceso al instante (no al vencer el token).
   try {
-    const { rows } = await query('SELECT id, nombre, rol, nivel, activo FROM usuarios WHERE id = $1', [Number(payload.sub)]);
+    const { rows } = await query(
+      'SELECT id, nombre, rol, nivel, activo, debe_cambiar_password FROM usuarios WHERE id = $1',
+      [Number(payload.sub)],
+    );
     const u = rows[0];
     if (!u) return next(new HttpError(401, 'El usuario ya no existe'));
     if (!u.activo) return next(new HttpError(401, 'Tu cuenta fue desactivada'));
-    req.usuario = { id: u.id, rol: u.rol, nombre: u.nombre, nivel: u.nivel };
+    req.usuario = { id: u.id, rol: u.rol, nombre: u.nombre, nivel: u.nivel, debeCambiarPassword: u.debe_cambiar_password };
     next();
   } catch (err) {
     next(err);
   }
+}
+
+/**
+ * Con una contraseña temporal (cuenta nueva o restablecida) solo se puede cambiarla: el resto de la API responde 403
+ * hasta que la persona elija la suya (HU-34). Las rutas de /auth van antes y no pasan por aquí.
+ */
+export function exigirClaveDefinitiva(req, res, next) {
+  if (req.usuario?.debeCambiarPassword) {
+    return next(new HttpError(403, 'Debes cambiar tu contraseña temporal antes de continuar', { codigo: 'CAMBIAR_PASSWORD' }));
+  }
+  next();
 }
 
 /** Dirección o subdirección: ven el panel del colegio (la subdirección, solo su nivel). */

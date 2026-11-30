@@ -20,4 +20,6 @@ export const config = {
     .map((s) => s.trim())
     .filter(Boolean),
   isProduction: process.env.NODE_ENV === 'production',
+  // Clave que Vercel envía al cron del cierre mensual (Authorization: Bearer <CRON_SECRET>). Sin ella, el cron no corre.
+  cronSecret: process.env.CRON_SECRET || null,
 };

@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useAuth } from '../auth.jsx';
 import { CajaError, Cargando, nombreMes, nombreNivel, uno, useApi } from '../components/ui.jsx';
+import Pendientes from '../components/Pendientes.jsx';
 
 const SEMANAS_DEL_MES = 4;
 
@@ -26,6 +27,9 @@ export default function MisCursos() {
           {pendientes > 0 && ` En ${mes} tienes ${pendientes} ${pendientes === 1 ? 'curso' : 'cursos'} con menos de ${SEMANAS_DEL_MES} evaluaciones.`}
         </p>
       </section>
+
+      {/* Si es tutor, sus pendientes ya están en su inicio */}
+      {!usuario.esTutor && <Pendientes />}
 
       {cursos.length === 0 && <p className="text-texto-suave">No tienes cursos asignados.</p>}
 

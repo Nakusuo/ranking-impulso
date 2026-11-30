@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth.jsx';
 import { Boton, Campo, useApi } from '../components/ui.jsx';
 
@@ -112,6 +112,9 @@ export default function Login() {
             <Boton type="submit" variante="primario" cargando={enviando} className="mt-6 min-h-12 w-full">
               Ingresar
             </Boton>
+            <Link to="/recuperar" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-acento hover:underline">
+              ¿Olvidaste tu contraseña?
+            </Link>
           </form>
 
           {mostrarDemo && (

@@ -103,12 +103,33 @@ function armarDatos(base, periodoId, anteriorId) {
   }));
 }
 
-/** Ranking de un aula en un mes. */
-export async function rankingDelMes(aula, periodo) {
+/**
+ * Fotos del cierre mensual (HU-31): Map periodoId → { resultado, cerradoEn, automatico }.
+ * Un mes cerrado muestra el ranking tal como quedó al cerrarlo, aunque después se corrija una nota.
+ */
+export async function fotosDelAula(aulaId, periodoIds) {
+  const { rows } = await query(
+    `SELECT periodo_id, resultado, cerrado_en, automatico FROM cierres_mes WHERE aula_id = $1 AND periodo_id = ANY($2::int[])`,
+    [aulaId, periodoIds],
+  );
+  return new Map(rows.map((r) => [r.periodo_id, { resultado: r.resultado, cerradoEn: r.cerrado_en, automatico: r.automatico }]));
+}
+
+/** Ranking de un aula en un mes (de la foto del cierre si el mes ya cerró). Con calcular: true, siempre lo recalcula. */
+export async function rankingDelMes(aula, periodo, { calcular = false } = {}) {
   const anterior = await periodoAnterior(periodo);
-  const base = await cargarDatos(aula.id, anterior ? [periodo.id, anterior.id] : [periodo.id]);
+  const [base, fotos] = await Promise.all([
+    cargarDatos(aula.id, anterior ? [periodo.id, anterior.id] : [periodo.id]),
+    calcular ? new Map() : fotosDelAula(aula.id, [periodo.id]),
+  ]);
   const datos = armarDatos(base, periodo.id, anterior?.id);
-  return { anterior, datos, resultado: calcularRanking(datos, aula.nivel) };
+  const foto = fotos.get(periodo.id);
+  return {
+    anterior,
+    datos,
+    resultado: foto?.resultado ?? calcularRanking(datos, aula.nivel),
+    cierre: foto ? { cerradoEn: foto.cerradoEn, automatico: foto.automatico } : null,
+  };
 }
 
 /** Rankings de todos los meses del año escolar hasta el periodo indicado (incluido), en orden. */
@@ -118,9 +139,11 @@ export async function rankingsDelAnio(aula, periodo) {
       WHERE p.anio_id = actual.anio_id AND p.mes <= actual.mes ORDER BY p.mes`,
     [periodo.id],
   );
-  const base = await cargarDatos(aula.id, periodos.map((p) => p.id));
+  const ids = periodos.map((p) => p.id);
+  const [base, fotos] = await Promise.all([cargarDatos(aula.id, ids), fotosDelAula(aula.id, ids)]);
   return periodos.map((p, i) => {
     const datos = armarDatos(base, p.id, periodos[i - 1]?.id);
-    return { periodo: p, datos, resultado: calcularRanking(datos, aula.nivel) };
+    const foto = fotos.get(p.id);
+    return { periodo: p, datos, resultado: foto?.resultado ?? calcularRanking(datos, aula.nivel), cerrado: Boolean(foto) };
   });
 }

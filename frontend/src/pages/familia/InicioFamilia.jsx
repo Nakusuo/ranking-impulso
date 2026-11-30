@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import Pendientes from '../../components/Pendientes.jsx';
 import { useAuth } from '../../auth.jsx';
 import { CajaError, Cargando, iniciales, nombreNivel, useApi } from '../../components/ui.jsx';
 import { IconoMensaje } from '../../components/Iconos.jsx';
@@ -31,6 +32,8 @@ export default function InicioFamilia() {
           </Link>
         )}
       </section>
+
+      <Pendientes titulo="Para esta semana" />
 
       {datos.length === 0 ? (
         <p className="tarjeta px-6 py-10 text-center text-sm text-texto-suave">

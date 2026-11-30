@@ -1,4 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router';
+import TarjetaMentoria from '../../components/Mentoria.jsx';
 import { CajaError, Cargando, ZONAS, iniciales, nombreMes, uno, useApi } from '../../components/ui.jsx';
 import { ColumnasPromedio } from '../../components/Graficos.jsx';
 import { ESTADO_META } from '../../components/secciones.js';
@@ -157,6 +158,7 @@ export default function Hijo() {
         </section>
 
         <div className="space-y-6">
+          <TarjetaMentoria mentorias={datos.mentorias} paraFamilia nombre={estudiante.nombres.split(' ')[0]} />
           <section className="tarjeta p-6">
             <h2 className="font-bold">Sus metas del mes</h2>
             {metasMes.length === 0 ? (

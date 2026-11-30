@@ -17,6 +17,7 @@
 | `JWT_EXPIRES_IN` | `8h` | Manual |
 | `NODE_ENV` | `production` | Manual (activa los logs en JSON) |
 | `CORS_ORIGIN` | `https://ranking-impulso-web.vercel.app` | Manual |
+| `CRON_SECRET` | 32 caracteres aleatorios | Generada con `openssl rand -hex 16`, marcada como sensible. Vercel la envía al cron del cierre mensual |
 
 ### Front (`ranking-impulso-web`)
 
@@ -38,6 +39,7 @@ npx vercel link --project ranking-impulso-api
 openssl rand -hex 32 | npx vercel env add JWT_SECRET production --sensitive
 printf 'production' | npx vercel env add NODE_ENV production
 printf '8h' | npx vercel env add JWT_EXPIRES_IN production
+openssl rand -hex 16 | npx vercel env add CRON_SECRET production --sensitive
 
 # 2. Base de datos: crea Neon y la conecta a la API (acepta los términos de Neon)
 npx vercel integration add neon
@@ -65,6 +67,7 @@ npx vercel deploy --prod
 - [`backend/api/index.js`](../backend/api/index.js) exporta la app de Express; Vercel la convierte en una función.
 - [`backend/vercel.json`](../backend/vercel.json) redirige todas las rutas a esa función, y Express decide qué ruta atiende.
 - En local se sigue usando `src/index.js`, que arranca un servidor normal con `app.listen`.
+- **Cierre mensual automático:** `vercel.json` programa un cron diario a las 00:15 de Lima (`15 5 * * *` en UTC) que llama a `GET /api/cron/cierre-mensual` con `Authorization: Bearer <CRON_SECRET>`. Guarda la foto del ranking de cada aula de los meses que ya terminaron; repetirlo no cambia nada. Si un día falla, la dirección ve el aviso en su inicio y puede cerrar el mes a mano.
 
 ### Cómo funciona el front en Vercel
 

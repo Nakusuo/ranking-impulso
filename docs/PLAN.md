@@ -38,13 +38,13 @@ La regla que manda todo el plan: **el manual completo va al informe; al código 
 | M4 | **Beneficios e impulsos** | El sistema propone beneficios y metas; el tutor aprueba | **Programado (núcleo)** |
 | M5 | **Portal del estudiante** | Notas, avance, zona, impulsos y beneficios ganados | **Programado (núcleo)** |
 | M6 | Hábitos y convivencia | Registro mensual del tutor | Programado |
-| M7 | Mentoría par con seguimiento | Asignar mentor del Top 5 y registrar sesiones | Solo documentado |
-| M8 | Vista de la familia | Reporte mensual y guía para padres | Solo documentado |
-| M9 | Panel del director | Indicadores de todo el colegio y comparación entre años | Parcial (ve todas las aulas) |
-| M10 | Alertas tempranas | Aviso semanal a tutores: quién bajó de 13 o acumula faltas | Solo documentado |
+| M7 | Mentoría par con seguimiento | Asignar mentor del Top 5 y registrar sesiones | Programado (Parte 5) |
+| M8 | Vista de la familia | Reporte mensual y guía para padres | Programado (Parte 3) |
+| M9 | Panel del director | Indicadores de todo el colegio y comparación entre años | Programado (Parte 4) |
+| M10 | Alertas tempranas | Aviso a tutores: quién bajó de 13 o acumula faltas | Programado (Parte 5, dentro del sistema) |
 | M11 | Notificaciones | Correo y WhatsApp a familias y tutores | Solo documentado |
-| M12 | Importación de notas | Carga de Excel del SIAGIE | Solo documentado |
-| M13 | Seguridad y auditoría | Registro de accesos (Ley 29733) | Parcial (logs de peticiones) |
+| M12 | Importación de notas | Carga de Excel del SIAGIE | Parcial (importa estudiantes y exporta notas) |
+| M13 | Seguridad y auditoría | Registro de accesos (Ley 29733) | Parcial (auditoría de notas; accesos pendiente) |
 
 ## 3. Flujo principal elegido (core)
 
@@ -79,12 +79,12 @@ Por qué este flujo:
 | Portal del estudiante (avance, notas, beneficios) | Documentado técnicamente | **100% programado, integrado y desplegado** |
 | Hábitos y convivencia del mes (tutor) y CRUD de estudiantes | Documentado técnicamente | **100% programado, integrado y desplegado** |
 | Logs de la API y endpoint de salud | Documentado técnicamente | **Programado y desplegado** |
-| Mentoría par con registro de sesiones | Descrito a nivel conceptual | No implementado (se propone y aprueba el rol, sin seguimiento de sesiones) |
-| Vista y reporte para la familia | Descrito a nivel conceptual | No implementado |
-| Panel del director con indicadores del colegio | Descrito a nivel conceptual | Parcial: la dirección ve todas las aulas |
-| Alertas tempranas y notificaciones (correo, WhatsApp) | Descrito a nivel conceptual | No implementado |
-| Importación desde SIAGIE | Descrito a nivel conceptual | No implementado |
-| Cierre mensual automático (cron) | Descrito a nivel conceptual | No implementado: todo se calcula al consultar |
+| Mentoría par con registro de sesiones | Documentado técnicamente | Programado en la ampliación (Parte 5) |
+| Vista y reporte para la familia | Documentado técnicamente | Programado en la ampliación (Parte 3) |
+| Panel del director con indicadores del colegio | Documentado técnicamente | Programado en la ampliación (Parte 4) |
+| Alertas tempranas y notificaciones (correo, WhatsApp) | Documentado técnicamente | Alertas dentro del sistema programadas (Parte 5); correo y WhatsApp fuera de alcance |
+| Importación desde SIAGIE | Descrito a nivel conceptual | Parcial: importa estudiantes desde Excel y exporta notas (Partes 1 y 2) |
+| Cierre mensual automático (cron) | Documentado técnicamente | Programado en la ampliación (Parte 5): cron diario de Vercel |
 | Exámenes en línea dentro del portal | Descrito a nivel conceptual | No implementado: la prueba se rinde en clase y el profesor registra la nota |
 
 ## 5. Stack del núcleo
@@ -260,7 +260,7 @@ Objetivo: que un colegio lo use todo el año con notas 100 % digitales, que los 
 | 2. Notas y asistencia digitales | HU-07 tipos de evaluación con peso; HU-08 registro rápido tipo Excel; HU-09 asistencia diaria; HU-10 libreta del bimestre (AD/A/B/C); HU-11 cierre del bimestre con correcciones autorizadas; HU-12 exportar para el SIAGIE | Programada |
 | 3. Portal de padres | HU-14 ver notas, asistencia y avance de su hijo; HU-16 impulsos y cómo ayudar en casa; HU-17 libreta en PDF; HU-18 mensajes del tutor; HU-19 vincular apoderados | Programada |
 | 4. Panel de dirección y vista del docente | HU-20 panel del colegio; HU-21 comparar aulas, grados y cursos; HU-22 notas atrasadas por docente; HU-23 subdirección por nivel; HU-25 auditoría de cambios de notas; HU-26 a HU-29 el docente ve sus aulas, la ficha del estudiante, quién va mal y deja observaciones | Programada |
-| 5. Automatizaciones | HU-30 alertas tempranas; HU-31 cierre mensual automático; HU-32 pendientes en el inicio; HU-33 mentoría con seguimiento; HU-34 recuperar contraseña y cambio en el primer ingreso | Pendiente |
+| 5. Automatizaciones | HU-30 alertas tempranas; HU-31 cierre mensual automático; HU-32 pendientes en el inicio; HU-33 mentoría con seguimiento; HU-34 recuperar contraseña y cambio en el primer ingreso | Programada |
 
 Decisiones de la Parte 1:
 
@@ -291,3 +291,11 @@ Decisiones de la Parte 4:
 - Auditoría: cada nota que se pone, cambia o quita queda en `auditoria_notas` con quién y cuándo, dentro de la misma transacción que la guarda. Guarda copia del aula, el curso y el tema, para que el historial siga legible aunque la evaluación se borre. Los datos de prueba anotan las notas de noviembre.
 - Reforzamiento por curso: urgente si el promedio del mes en el curso es C (menor que 10,5); refuerzo si es de 13 o menos (la misma línea de la Zona Impulso) o si bajó 2 puntos o más respecto al mes anterior. Se puede ajustar en `services/seguimiento.js`.
 - Las observaciones van del profesor al tutor del aula (académica, conducta o logro). Solo el tutor las marca como leídas; la familia no las ve.
+
+Decisiones de la Parte 5:
+
+- Contraseñas: quien entra con una contraseña temporal (cuenta nueva o restablecida) no puede usar nada hasta elegir la suya; la API lo exige, no solo la pantalla. "Olvidé mi contraseña" no envía correos (los avisos por correo y WhatsApp quedaron fuera): deja un pedido que atiende la dirección, la subdirección del nivel o el tutor del aula, y la respuesta es la misma exista o no la cuenta.
+- Cierre mensual: un cron diario de Vercel guarda la foto del ranking de cada aula de los meses que ya terminaron (`cierres_mes`). Desde ahí el ranking y los beneficios de ese mes ya no cambian aunque se corrija una nota; la libreta sí. Si el cron falla, la dirección ve el aviso en su inicio y lo cierra a mano. Los datos de prueba traen cerrados de marzo a octubre.
+- Alertas tempranas: se calculan con las notas que ya hay en el mes, sin esperar los hábitos, para actuar antes del cierre: quién pasó a 13 o menos, quién bajó 2 puntos o más, y quién tiene 3 faltas (con asistencia diaria) o menos de 85 % (sin ella). El aviso es dentro del sistema, en los pendientes del tutor; el tutor las marca como atendidas.
+- Pendientes: cada rol ve al entrar una lista corta de lo que tiene por hacer, con un enlace para resolver cada cosa; lo urgente va primero.
+- Mentoría par: el tutor forma las parejas (el sistema sugiere a cada estudiante con "Mentor asignado" el mentor del Top 5 que mejor va en su curso más bajo, máximo 2 por mentor) y registra cada sesión semanal. Con más de 10 días sin sesión se avisa. El estudiante ve su mentoría; la familia también, sin el nombre del compañero.

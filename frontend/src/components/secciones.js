@@ -8,6 +8,8 @@ import {
   IconoFamilia,
   IconoLibreta,
   IconoLibro,
+  IconoMentoria,
+  IconoAlerta,
   IconoAtraso,
   IconoHistorial,
   IconoNotas,
@@ -28,6 +30,8 @@ export const SECCIONES_AULA = [
   { ruta: 'estudiantes', texto: 'Estudiantes', Icono: IconoEstudiantes },
   { ruta: 'familias', texto: 'Familias', Icono: IconoFamilia },
   { ruta: 'observaciones', texto: 'Observaciones', Icono: IconoObservacion },
+  { ruta: 'alertas', texto: 'Alertas tempranas', Icono: IconoAlerta },
+  { ruta: 'mentorias', texto: 'Mentoría par', Icono: IconoMentoria },
 ];
 
 // Seguimiento del colegio (dirección y subdirección)

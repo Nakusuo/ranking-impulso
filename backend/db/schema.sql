@@ -2,11 +2,12 @@
 -- Se borra y se vuelve a crear todo cada vez que se ejecuta `npm run db:setup`.
 -- Cada colegio tiene su propia instalación (su propia base de datos).
 
-DROP TABLE IF EXISTS observaciones, auditoria_notas, mensajes_leidos, mensajes, vinculos_familia, correcciones, asistencias, tipos_evaluacion, metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
+DROP TABLE IF EXISTS sesiones_mentoria, mentorias, alertas_atendidas, cierres_mes, solicitudes_clave, observaciones, auditoria_notas, mensajes_leidos, mensajes, vinculos_familia, correcciones, asistencias, tipos_evaluacion, metas, decisiones_beneficio, beneficios, notas_prueba, pruebas, asignaciones,
   notas, registros_mensuales, periodos, tramos, cursos, matriculas, estudiantes, aulas, anios_escolares,
   colegio, usuarios CASCADE;
 DROP TYPE IF EXISTS rol_usuario, nivel_educativo, estado_decision, estado_meta, tipo_beneficio,
-  estado_anio, tipo_tramo, estado_estudiante, resultado_anio, estado_asistencia, estado_correccion, origen_cambio_nota, tipo_observacion;
+  estado_anio, tipo_tramo, estado_estudiante, resultado_anio, estado_asistencia, estado_correccion, origen_cambio_nota, tipo_observacion,
+  estado_solicitud, estado_mentoria, avance_sesion, tipo_alerta;
 
 -- El tutor es un DOCENTE con un aula a su cargo (aulas.tutor_id): no es un rol aparte.
 -- SUBDIRECTOR: ve todo lo de un solo nivel (usuarios.nivel), sin la configuración del colegio.
@@ -23,6 +24,10 @@ CREATE TYPE estado_asistencia AS ENUM ('PRESENTE', 'TARDE', 'FALTA', 'JUSTIFICAD
 CREATE TYPE estado_correccion AS ENUM ('PENDIENTE', 'APROBADA', 'RECHAZADA');
 CREATE TYPE origen_cambio_nota AS ENUM ('REGISTRO', 'CORRECCION', 'ELIMINACION');
 CREATE TYPE tipo_observacion AS ENUM ('ACADEMICA', 'CONDUCTA', 'POSITIVA');
+CREATE TYPE estado_solicitud AS ENUM ('PENDIENTE', 'ATENDIDA', 'DESCARTADA');
+CREATE TYPE estado_mentoria AS ENUM ('ACTIVA', 'TERMINADA');
+CREATE TYPE avance_sesion AS ENUM ('BIEN', 'REGULAR', 'DIFICIL');
+CREATE TYPE tipo_alerta AS ENUM ('BAJO_13', 'BAJA_FUERTE', 'FALTAS');
 
 /* ---------- El colegio (una sola fila) ---------- */
 
@@ -290,6 +295,74 @@ CREATE TABLE observaciones (
   leida_por     INTEGER      REFERENCES usuarios(id)
 );
 
+/* ---------- Automatizaciones (Parte 5) ---------- */
+
+-- Pedidos de "olvidé mi contraseña". Sin correo: los atiende la dirección (o el tutor, si es de su aula)
+-- creando una contraseña temporal que la persona debe cambiar al entrar.
+CREATE TABLE solicitudes_clave (
+  id          SERIAL PRIMARY KEY,
+  usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  estado      estado_solicitud NOT NULL DEFAULT 'PENDIENTE',
+  creada_en   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atendida_por INTEGER REFERENCES usuarios(id),
+  atendida_en  TIMESTAMPTZ
+);
+-- Un solo pedido pendiente por persona (pedirlo de nuevo no crea otro)
+CREATE UNIQUE INDEX un_solicitud_pendiente ON solicitudes_clave (usuario_id) WHERE estado = 'PENDIENTE';
+
+-- Cierre mensual: foto del ranking de cada aula al terminar el mes. Desde ahí el ranking de ese mes ya no cambia.
+CREATE TABLE cierres_mes (
+  aula_id    INTEGER NOT NULL REFERENCES aulas(id) ON DELETE CASCADE,
+  periodo_id INTEGER NOT NULL REFERENCES periodos(id) ON DELETE CASCADE,
+  resultado  JSONB   NOT NULL,                      -- la salida de calcularRanking (services/indice.js)
+  automatico BOOLEAN NOT NULL DEFAULT true,          -- false: lo cerró la dirección a mano
+  cerrado_por INTEGER REFERENCES usuarios(id),
+  cerrado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (aula_id, periodo_id)
+);
+
+-- Alertas tempranas que el tutor ya atendió (las alertas se calculan al consultar)
+CREATE TABLE alertas_atendidas (
+  estudiante_id INTEGER    NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  periodo_id    INTEGER    NOT NULL REFERENCES periodos(id),
+  tipo          tipo_alerta NOT NULL,
+  comentario    VARCHAR(255),
+  atendida_por  INTEGER    REFERENCES usuarios(id),
+  atendida_en   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (estudiante_id, periodo_id, tipo)
+);
+
+-- Mentoría par: un estudiante del Top 5 acompaña a un compañero de la Zona Impulso
+CREATE TABLE mentorias (
+  id            SERIAL PRIMARY KEY,
+  aula_id       INTEGER NOT NULL REFERENCES aulas(id) ON DELETE CASCADE,
+  mentor_id     INTEGER NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  mentoreado_id INTEGER NOT NULL REFERENCES estudiantes(id) ON DELETE CASCADE,
+  curso_id      INTEGER REFERENCES cursos(id),       -- el curso en el que más lo ayuda (opcional)
+  objetivo      VARCHAR(200) NOT NULL,
+  estado        estado_mentoria NOT NULL DEFAULT 'ACTIVA',
+  inicio        DATE NOT NULL DEFAULT current_date,
+  fin           DATE,
+  creada_por    INTEGER REFERENCES usuarios(id),
+  creada_en     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (mentor_id <> mentoreado_id)
+);
+-- Cada estudiante tiene a lo más un mentor activo
+CREATE UNIQUE INDEX un_mentoria_activa ON mentorias (mentoreado_id) WHERE estado = 'ACTIVA';
+
+CREATE TABLE sesiones_mentoria (
+  id             SERIAL PRIMARY KEY,
+  mentoria_id    INTEGER NOT NULL REFERENCES mentorias(id) ON DELETE CASCADE,
+  fecha          DATE    NOT NULL,
+  tema           VARCHAR(120) NOT NULL,
+  asistio        BOOLEAN NOT NULL DEFAULT true,
+  avance         avance_sesion,                      -- cómo le fue (null si no asistió)
+  nota           VARCHAR(300),
+  registrada_por INTEGER REFERENCES usuarios(id),
+  creada_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (mentoria_id, fecha)
+);
+
 /* ---------- Beneficios e impulsos ---------- */
 
 -- Catálogo: qué beneficios existen (las reglas que los proponen están en services/beneficios.js)
@@ -344,3 +417,6 @@ CREATE INDEX idx_auditoria_estudiante ON auditoria_notas(estudiante_id);
 CREATE INDEX idx_auditoria_fecha ON auditoria_notas(creado_en DESC);
 CREATE INDEX idx_observaciones_aula ON observaciones(aula_id, creado_en DESC);
 CREATE INDEX idx_observaciones_estudiante ON observaciones(estudiante_id);
+CREATE INDEX idx_mentorias_aula ON mentorias(aula_id);
+CREATE INDEX idx_sesiones_mentoria ON sesiones_mentoria(mentoria_id, fecha DESC);
+CREATE INDEX idx_solicitudes_estado ON solicitudes_clave(estado);

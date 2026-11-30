@@ -39,6 +39,9 @@ sequenceDiagram
 - Si falla, el mensaje es el mismo para correo o contraseña incorrectos, para no revelar qué cuentas existen.
 - El token se firma con `JWT_SECRET` (64 caracteres aleatorios, solo en las variables de Vercel) y vence en 8 horas.
 - El middleware `requiereAuth` ([`middleware/auth.js`](../backend/src/middleware/auth.js)) protege **todas** las rutas bajo `/api`, excepto login y health. Verifica la firma y el vencimiento; si el token venció responde "La sesión expiró".
+- Con una **contraseña temporal** (cuenta nueva o restablecida), el middleware `exigirClaveDefinitiva` deja pasar solo `/auth/*`: el resto responde 403 hasta que la persona elija la suya. La nueva debe tener 8 caracteres o más, letras y números, y no contener su nombre, correo ni DNI.
+- **Olvidé mi contraseña:** como el colegio no envía correos, `POST /auth/recuperar` solo deja un pedido. Responde lo mismo exista o no la cuenta (no revela quién está registrado) y guarda un solo pedido pendiente por persona. La dirección, la subdirección del nivel o el tutor (solo estudiantes y familias de su aula) confirma en persona quién lo pidió y crea una contraseña temporal.
+- El **cron del cierre mensual** (`GET /api/cron/cierre-mensual`) es la única ruta sin JWT que cambia datos: exige `Authorization: Bearer <CRON_SECRET>`, una clave que solo conocen Vercel y la API.
 - Además lee el usuario de la base en cada petición: el rol, el nivel (subdirección) y si la cuenta sigue activa salen de ahí, no del token. Así, desactivar una cuenta o cambiarle el rol corta su acceso al instante, sin esperar a que el token venza.
 
 ### En el front-end
@@ -87,6 +90,9 @@ Ejemplos de lo que la API bloquea:
 | La subdirección de primaria aprueba una corrección de secundaria | 403 "Esa corrección es de otro nivel" |
 | Un profesor deja una observación de un curso que no dicta | 403 "Ese curso no lo dictas en esta aula" |
 | Una cuenta desactivada sigue usando su token | 401 "Tu cuenta fue desactivada" (en la siguiente petición) |
+| Alguien con una contraseña temporal pide sus cursos sin cambiarla | 403 "Debes cambiar tu contraseña temporal antes de continuar" |
+| Un tutor atiende el pedido de contraseña de un profesor | 403 "Este pedido lo atiende la dirección" |
+| Alguien llama al cron sin la clave | 401 "Clave del cron inválida" |
 | Alguien cambia una nota de un año ya cerrado | 409 "El año escolar está cerrado" |
 | Entra una cuenta desactivada (docente que se fue, estudiante retirado) | 403 "Tu cuenta está desactivada" |
 | Un estudiante pide `/api/aulas` | 403 "Tu rol no tiene acceso a esta sección" |

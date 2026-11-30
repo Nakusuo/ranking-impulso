@@ -5,7 +5,7 @@ import { config } from './config.js';
 import { query } from './db.js';
 import { httpLogger } from './logger.js';
 import { manejadorErrores } from './errors.js';
-import { requiereAuth, requiereRol } from './middleware/auth.js';
+import { exigirClaveDefinitiva, requiereAuth, requiereRol } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import aulasRoutes from './routes/aulas.js';
 import estudiantesRoutes from './routes/estudiantes.js';
@@ -18,6 +18,11 @@ import asistenciaRoutes from './routes/asistencia.js';
 import familiaRoutes from './routes/familia.js';
 import direccionRoutes from './routes/direccion.js';
 import docenteRoutes from './routes/docente.js';
+import tutoriaRoutes from './routes/tutoria.js';
+import solicitudesRoutes from './routes/solicitudes.js';
+import pendientesRoutes from './routes/pendientes.js';
+import { cerrarMesesPendientes } from './services/cierre.js';
+import { HttpError } from './errors.js';
 import { anioDeConsulta, periodosDelAnio } from './services/anio.js';
 import { idSchema } from './validacion.js';
 
@@ -57,15 +62,25 @@ app.get('/api/colegio', async (req, res) => {
   res.json({ nombre: rows[0]?.nombre ?? 'Ranking Impulso' });
 });
 
-// Todo lo que sigue exige token JWT
-app.use('/api', requiereAuth);
+// Cierre mensual automático (HU-31): lo llama el cron de Vercel una vez al día con "Authorization: Bearer <CRON_SECRET>".
+// Cierra los meses que ya terminaron; repetirlo no cambia nada.
+app.get('/api/cron/cierre-mensual', async (req, res) => {
+  if (!config.cronSecret) throw new HttpError(503, 'Falta configurar CRON_SECRET');
+  if (req.headers.authorization !== `Bearer ${config.cronSecret}`) throw new HttpError(401, 'Clave del cron inválida');
+  const r = await cerrarMesesPendientes({ automatico: true });
+  req.log.info(r, 'Cierre mensual automático');
+  res.json(r);
+});
+
+// Todo lo que sigue exige token JWT, y que la persona ya haya cambiado su contraseña temporal
+app.use('/api', requiereAuth, exigirClaveDefinitiva);
 
 // Permisos por rol, según el prefijo de la ruta.
 // El tutor es un docente: cada ruta revisa además que el aula sea suya (obtenerAulaPermitida).
 const personal = requiereRol('DOCENTE', 'DIRECTOR', 'SUBDIRECTOR');
 app.use(['/api/aulas', '/api/estudiantes', '/api/registros', '/api/beneficios', '/api/metas'], personal);
 app.use(['/api/mis-cursos', '/api/pruebas', '/api/registro-notas', '/api/tipos-evaluacion', '/api/correcciones', '/api/asistencia'], personal);
-app.use(['/api/reforzamiento', '/api/observaciones'], personal);
+app.use(['/api/reforzamiento', '/api/observaciones', '/api/mentorias', '/api/sesiones-mentoria', '/api/solicitudes-clave'], personal);
 app.use('/api/direccion', requiereRol('DIRECTOR', 'SUBDIRECTOR'));
 app.use(['/api/mi-avance', '/api/mi-libreta'], requiereRol('ESTUDIANTE'));
 app.use('/api/familia', requiereRol('APODERADO'));
@@ -86,6 +101,9 @@ app.use('/api', estudianteRoutes); // /mi-avance, /mi-libreta
 app.use('/api', familiaRoutes); // /familia (apoderados)
 app.use('/api/direccion', direccionRoutes); // panel del colegio, notas atrasadas y auditoría
 app.use('/api', docenteRoutes); // /mis-cursos/:aula/:curso/..., /reforzamiento, /observaciones
+app.use('/api', tutoriaRoutes); // /aulas/:id/alertas, /aulas/:id/mentorias, /mentorias/:id/sesiones
+app.use('/api/solicitudes-clave', solicitudesRoutes); // pedidos de contraseña nueva
+app.use('/api/pendientes', pendientesRoutes); // pendientes de cada rol para el inicio
 
 // GET /api/cursos?nivel=PRIMARIA|SECUNDARIA
 app.get('/api/cursos', async (req, res) => {
