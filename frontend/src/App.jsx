@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch, useSearchParams } from 'react-router';
 import { RutaPrivada, useAuth } from './auth.jsx';
-import { fechaHoy, iniciales, useApi } from './components/ui.jsx';
+import { Cargando, fechaHoy, iniciales, useApi } from './components/ui.jsx';
 import {
   IconoBeneficio,
   IconoCerrar,
@@ -56,6 +56,9 @@ import Mentorias from './pages/Mentorias.jsx';
 import MiCuenta from './pages/cuenta/CambiarPassword.jsx';
 import Recuperar from './pages/cuenta/Recuperar.jsx';
 import Claves from './pages/cuenta/Claves.jsx';
+
+// La presentación del producto se carga aparte: no suma peso al sistema
+const Presentacion = lazy(() => import('./pages/presentacion/Presentacion.jsx'));
 
 function Enlace({ to, Icono, children, end, cuenta }) {
   return (
@@ -317,6 +320,14 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/recuperar" element={<Recuperar />} />
+      <Route
+        path="/presentacion"
+        element={
+          <Suspense fallback={<Cargando texto="Cargando presentación" />}>
+            <Presentacion />
+          </Suspense>
+        }
+      />
       <Route
         element={
           <RutaPrivada>

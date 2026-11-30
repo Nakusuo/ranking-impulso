@@ -10,9 +10,16 @@ La demo se comporta como si hoy fuera el **domingo 29 de noviembre de 2026** (`F
 - Si en los ensayos se cambiaron datos, reiniciar la base la noche anterior (paso 2 de "Publicar la demo" en [DESPLIEGUE.md](DESPLIEGUE.md)).
 - Tener abiertas dos pestañas: una para la dirección y otra para ir cambiando de cuenta.
 
-## 1. El problema y la idea (1 min, sin sistema)
+## 1. El problema y la idea (5 min, con la presentación)
 
-Las notas solas no dicen quién necesita ayuda a tiempo. El sistema junta notas, hábitos y convivencia en un índice mensual, ordena el aula en zonas y propone beneficios para quien va bien y apoyo para quien tiene 13 o menos.
+Abrir `/presentacion` en el front publicado (también hay un enlace en el login) y pulsar F para pantalla completa. Se avanza con clic o con la flecha derecha; algunas diapositivas muestran su contenido paso a paso. Partes para tocar en vivo:
+
+- **El problema:** el botón "¿Y con Ranking Impulso?" muestra el mismo bimestre con la alerta en la semana 3.
+- **Qué mide el índice:** los botones Secundaria y Primaria cambian los pesos de las barras.
+- **Las tres zonas:** tocar una zona muestra quiénes están en ella y qué reciben.
+- **Para quién es** y **Apoyo a tiempo:** cada opción muestra su pantalla real del sistema.
+
+El equipo y el curso de la portada se completan en `EQUIPO` y `CURSO`, al inicio de `frontend/src/pages/presentacion/Presentacion.jsx`. La última diapositiva tiene el botón "Probar el sistema", que lleva al login para seguir con esta guía.
 
 ## 2. Profesor: registrar notas (3 min)
 

@@ -79,6 +79,7 @@ Cada mes se cierra solo: al terminar, se guarda la foto del ranking de cada aula
 | [Seguridad](docs/SEGURIDAD.md) | Login con JWT, protección de rutas en front y back, permisos por aula |
 | [Despliegue y monitoreo](docs/DESPLIEGUE.md) | Vercel, Neon, variables de entorno, publicar la demo y logs |
 | [Guía para exponer](docs/DEMO.md) | Recorrido de la presentación con cada cuenta de prueba |
+| Presentación del producto | Página pública en `/presentacion` (código en [frontend/src/pages/presentacion/](frontend/src/pages/presentacion/)): clic o flechas para avanzar, F para pantalla completa |
 | [Cómo contribuir](docs/CONTRIBUIR.md) | Ramas, commits y Pull Requests para el equipo |
 
 ## Tecnologías
